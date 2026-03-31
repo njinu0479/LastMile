@@ -1,0 +1,199 @@
+// src/api/client.ts
+// Last Mile — Axios 인스턴스 + JWT 인터셉터
+// Access Token 만료 시 자동 Refresh → Token Rotation 지원
+
+import axios from "axios";
+import type { AxiosError, InternalAxiosRequestConfig } from "axios";
+
+const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
+
+export const api = axios.create({
+  baseURL: `${BASE_URL}/api/v1`,
+  headers: { "Content-Type": "application/json" },
+  timeout: 60_000, // 60초
+});
+
+// ── 요청 인터셉터: Authorization 헤더 자동 주입 ─────────────────
+api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const token = localStorage.getItem("access_token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// ── 응답 인터셉터: 401 시 Refresh 시도 ──────────────────────────
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (val: string) => void;
+  reject: (err: unknown) => void;
+}> = [];
+
+const processQueue = (error: unknown, token: string | null) => {
+  failedQueue.forEach((p) => (error ? p.reject(error) : p.resolve(token!)));
+  failedQueue = [];
+};
+
+api.interceptors.response.use(
+  (res) => res,
+  async (error: AxiosError) => {
+    const original = error.config as InternalAxiosRequestConfig & {
+      _retry?: boolean;
+    };
+
+    if (error.response?.status === 401 && !original._retry) {
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        }).then((token) => {
+          original.headers.Authorization = `Bearer ${token}`;
+          return api(original);
+        });
+      }
+
+      original._retry = true;
+      isRefreshing = true;
+
+      const refreshToken = localStorage.getItem("refresh_token");
+      if (!refreshToken) {
+        clearTokens();
+        window.location.href = "/login";
+        return Promise.reject(error);
+      }
+
+      try {
+        const { data } = await axios.post(`${BASE_URL}/api/v1/users/refresh`, {
+          refresh_token: refreshToken,
+        });
+        localStorage.setItem("access_token", data.access_token);
+        localStorage.setItem("refresh_token", data.refresh_token);
+        processQueue(null, data.access_token);
+        original.headers.Authorization = `Bearer ${data.access_token}`;
+        return api(original);
+      } catch (err) {
+        processQueue(err, null);
+        clearTokens();
+        window.location.href = "/login";
+        return Promise.reject(err);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const clearTokens = () => {
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+};
+
+// ── API 함수들 ──────────────────────────────────────────────────
+
+export type UserType = "standard" | "wheelchair" | "stroller";
+
+export interface TokenPair {
+  access_token: string;
+  refresh_token: string;
+  expires_at: string;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  user_type: UserType;
+  role: "user" | "admin";
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface UserPreferences {
+  user_id: string;
+  stair_avoidance: number;
+  slope_avoidance: number;
+  safety_priority: number;
+  main_road_prefer: number;
+  updated_at: string;
+}
+
+export interface RouteResult {
+  type: string;
+  coordinates: [number, number][];
+  distance_meters: number;
+  estimated_minutes: number;
+  detour_index: number;
+}
+
+// Users
+export const authAPI = {
+  signup: (email: string, password: string, user_type: UserType) =>
+    api.post<{ user: User; tokens: TokenPair }>("/users/signup", {
+      email,
+      password,
+      user_type,
+    }),
+
+  login: (email: string, password: string) =>
+    api.post<TokenPair>("/users/login", { email, password }),
+
+  getMe: () => api.get<{ user: User; preferences: UserPreferences }>("/users/me"),
+
+  updatePreferences: (prefs: Partial<Omit<UserPreferences, "user_id" | "updated_at">>) =>
+    api.patch<UserPreferences>("/users/me/preferences", prefs),
+
+  deleteMe: () => api.delete("/users/me"),
+};
+
+// Navigation
+export const navigationAPI = {
+  getRoute: (
+    origin: { lat: number; lng: number },
+    destination: { lat: number; lng: number },
+    customWeights: Record<string, number>
+  ) =>
+    api.post<{ routes: RouteResult[] }>("/navigation/route", {
+      origin,
+      destination,
+      custom_weights: customWeights,
+    }),
+};
+
+// Spatial
+export const spatialAPI = {
+  search: (query: string) =>
+  api.get<{
+    query: string;
+    results: {
+      title: string;
+      address: string;
+      roadAddress: string;
+      lat: number;
+      lng: number;
+      category: string;
+    }[];
+    count: number;
+  }>("/spatial/search", { params: { query } }),
+
+  reportGateway: (data: {
+    lat: number;
+    lng: number;
+    type: string;
+    properties?: Record<string, unknown>;
+  }) => api.post("/spatial/gateways", data),
+
+  getPendingGateways: () =>
+    api.get<{
+      gateways: {
+        id: string;
+        lat: number;
+        lng: number;
+        type: string;
+        status: string;
+        properties?: Record<string, unknown>;
+      }[];
+    }>("/spatial/gateways/pending"),
+
+  approveGateway: (id: string) =>
+    api.patch(`/spatial/gateways/${id}`, { status: "approved" }),
+
+  rejectGateway: (id: string) =>
+    api.patch(`/spatial/gateways/${id}`, { status: "rejected" }),
+};

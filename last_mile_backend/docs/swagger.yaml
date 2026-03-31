@@ -1,0 +1,608 @@
+definitions:
+  core.TokenPair:
+    properties:
+      access_token:
+        type: string
+      expires_at:
+        description: Access Token 만료 시각
+        type: string
+      refresh_token:
+        type: string
+    type: object
+  navigation.Coordinate:
+    properties:
+      lat:
+        type: number
+      lng:
+        type: number
+    type: object
+  navigation.RouteRequest:
+    properties:
+      custom_weights:
+        $ref: '#/definitions/navigation.UserWeights'
+      destination:
+        $ref: '#/definitions/navigation.Coordinate'
+      origin:
+        $ref: '#/definitions/navigation.Coordinate'
+    type: object
+  navigation.UserWeights:
+    properties:
+      mainRoadPrefer:
+        description: 대로 우선 강도
+        type: integer
+      safetyPriority:
+        description: 안심 경로 (가로등/CCTV) 강도
+        type: integer
+      slopeAvoidance:
+        description: 오르막 회피 강도
+        type: integer
+      stairAvoidance:
+        description: 계단 회피 강도
+        type: integer
+    type: object
+  navigation.apiResponse:
+    properties:
+      data: {}
+      error:
+        type: string
+      success:
+        type: boolean
+      timestamp:
+        type: string
+    type: object
+  spatial.CreateGatewayRequest:
+    properties:
+      lat:
+        type: number
+      lng:
+        type: number
+      properties:
+        additionalProperties: true
+        type: object
+      type:
+        type: string
+    type: object
+  spatial.GatewayStatusUpdateRequest:
+    properties:
+      reason:
+        description: 거부 사유 (선택)
+        type: string
+      status:
+        description: '"approved" | "rejected"'
+        type: string
+    type: object
+  spatial.apiResponse:
+    properties:
+      data: {}
+      error:
+        type: string
+      success:
+        type: boolean
+      timestamp:
+        type: string
+    type: object
+  users.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  users.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  users.SignUpRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+      user_type:
+        enum:
+        - standard
+        - wheelchair
+        - stroller
+        type: string
+    required:
+    - email
+    - password
+    - user_type
+    type: object
+  users.SignUpResponse:
+    properties:
+      tokens:
+        $ref: '#/definitions/core.TokenPair'
+      user:
+        $ref: '#/definitions/users.User'
+    type: object
+  users.UpdatePreferencesRequest:
+    properties:
+      main_road_prefer:
+        maximum: 3
+        minimum: 0
+        type: integer
+      safety_priority:
+        maximum: 3
+        minimum: 0
+        type: integer
+      slope_avoidance:
+        maximum: 3
+        minimum: 0
+        type: integer
+      stair_avoidance:
+        maximum: 3
+        minimum: 0
+        type: integer
+    type: object
+  users.User:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      role:
+        type: string
+      updated_at:
+        type: string
+      user_type:
+        type: string
+    type: object
+  users.UserPreferences:
+    properties:
+      main_road_prefer:
+        type: integer
+      safety_priority:
+        type: integer
+      slope_avoidance:
+        type: integer
+      stair_avoidance:
+        type: integer
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  users.UserProfileResponse:
+    properties:
+      preferences:
+        $ref: '#/definitions/users.UserPreferences'
+      user:
+        $ref: '#/definitions/users.User'
+    type: object
+  users.refreshRequest:
+    properties:
+      refresh_token:
+        type: string
+    required:
+    - refresh_token
+    type: object
+info:
+  contact: {}
+paths:
+  /api/v1/users/login:
+    post:
+      consumes:
+      - application/json
+      description: 이메일/비밀번호 인증. Timing Attack 방어 적용.
+      parameters:
+      - description: 로그인 요청
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/users.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/core.TokenPair'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+      summary: 로그인
+      tags:
+      - users
+  /api/v1/users/me:
+    delete:
+      description: PII 즉시 익명화 + 모든 Refresh Token 파기. 복구 불가.
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 회원 탈퇴
+      tags:
+      - users
+    get:
+      description: 사용자 프로필 + 가중치 설정 반환.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/users.UserProfileResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 내 프로필 조회
+      tags:
+      - users
+  /api/v1/users/me/preferences:
+    patch:
+      consumes:
+      - application/json
+      description: 사용자의 회피/선호 강도(0~3) 부분 업데이트.
+      parameters:
+      - description: 가중치 설정
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/users.UpdatePreferencesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/users.UserPreferences'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 가중치 설정 수정
+      tags:
+      - users
+  /api/v1/users/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Token Rotation 적용. 기존 Refresh Token 즉시 무효화 후 새 쌍 발급.
+      parameters:
+      - description: Refresh Token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/users.refreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/core.TokenPair'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+      summary: 토큰 갱신
+      tags:
+      - users
+  /api/v1/users/signup:
+    post:
+      consumes:
+      - application/json
+      description: 계정 생성 및 기본 가중치 설정 초기화. 성공 시 토큰 쌍 즉시 발급.
+      parameters:
+      - description: 회원가입 요청
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/users.SignUpRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/users.SignUpResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+        "409":
+          description: 이메일 중복
+          schema:
+            $ref: '#/definitions/users.ErrorResponse'
+      summary: 회원가입
+      tags:
+      - users
+  /navigation/detour-index:
+    get:
+      description: 추천 경로의 직선 거리 대비 우회율 분석
+      parameters:
+      - description: 출발지 위도
+        in: query
+        name: origin_lat
+        required: true
+        type: number
+      - description: 출발지 경도
+        in: query
+        name: origin_lng
+        required: true
+        type: number
+      - description: 도착지 위도
+        in: query
+        name: dest_lat
+        required: true
+        type: number
+      - description: 도착지 경도
+        in: query
+        name: dest_lng
+        required: true
+        type: number
+      - description: 경로 유형 (shortest|balanced|safe)
+        in: query
+        name: type
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/navigation.apiResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/navigation.apiResponse'
+      summary: 우회율 조회
+      tags:
+      - navigation
+  /navigation/edges/{edge_id}/safety-score:
+    get:
+      description: 특정 도로(Edge)의 조명/CCTV 기반 안전 점수 반환
+      parameters:
+      - description: Edge ID
+        in: path
+        name: edge_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/navigation.apiResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/navigation.apiResponse'
+      summary: 간선 안전 점수 조회
+      tags:
+      - navigation
+  /navigation/route:
+    post:
+      consumes:
+      - application/json
+      description: 출발지/도착지 기반 3종 경로 반환 (최단/균형/안심)
+      parameters:
+      - description: 경로 요청
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/navigation.RouteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/navigation.apiResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/navigation.apiResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/navigation.apiResponse'
+      summary: 경로 탐색
+      tags:
+      - navigation
+  /spatial/areas/{id}/geometry:
+    get:
+      description: 공원 경계/장애물/출입구 geometry 또는 가시 그래프 반환
+      parameters:
+      - description: Area ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 진입 위도 (visibility-graph 전용)
+        in: query
+        name: entry_lat
+        type: number
+      - description: 진입 경도 (visibility-graph 전용)
+        in: query
+        name: entry_lng
+        type: number
+      - description: 진출 위도 (visibility-graph 전용)
+        in: query
+        name: exit_lat
+        type: number
+      - description: 진출 경도 (visibility-graph 전용)
+        in: query
+        name: exit_lng
+        type: number
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+      summary: 공원 공간 데이터 조회
+      tags:
+      - spatial
+  /spatial/gateways:
+    post:
+      consumes:
+      - application/json
+      description: 새로운 쪽문/출입구 위치 제보
+      parameters:
+      - description: 제보 데이터
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/spatial.CreateGatewayRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+      summary: 지름길 제보 등록
+      tags:
+      - spatial
+  /spatial/gateways/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: 대기 중인 지름길 제보 승인/거절
+      parameters:
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 상태 변경 요청
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/spatial.GatewayStatusUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+      security:
+      - BearerAuth: []
+      summary: '관리자: 제보 상태 변경'
+      tags:
+      - spatial
+  /spatial/graph-context:
+    get:
+      description: BBox 내 노드/엣지 그래프 데이터 반환
+      parameters:
+      - description: 최소 위도
+        in: query
+        name: min_lat
+        required: true
+        type: number
+      - description: 최소 경도
+        in: query
+        name: min_lng
+        required: true
+        type: number
+      - description: 최대 위도
+        in: query
+        name: max_lat
+        required: true
+        type: number
+      - description: 최대 경도
+        in: query
+        name: max_lng
+        required: true
+        type: number
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+      summary: 그래프 데이터 조회
+      tags:
+      - spatial
+  /spatial/search:
+    get:
+      description: 네이버 Local Search API를 통한 장소 검색
+      parameters:
+      - description: '검색어 (예: 문정역)'
+        in: query
+        name: query
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/spatial.apiResponse'
+      summary: 장소 검색
+      tags:
+      - spatial
+swagger: "2.0"
