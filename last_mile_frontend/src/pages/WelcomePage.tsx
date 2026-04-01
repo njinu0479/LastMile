@@ -3,6 +3,8 @@
 
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../App";
+import { Button } from "../components/ui/button";
+import { Card, CardContent } from "../components/ui/card";
 
 const FEATURES = [
   {
@@ -43,7 +45,7 @@ export default function WelcomePage() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-full bg-[#0a0f1e] text-white font-['IBM_Plex_Mono',monospace]">
+    <div className="min-h-full bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
       <div className="max-w-4xl mx-auto px-6 md:px-8">
 
         {/* ── 히어로 섹션 ── */}
@@ -84,22 +86,15 @@ export default function WelcomePage() {
             </p>
 
             {/* CTA 버튼 */}
-            <button
+            <Button
               onClick={() => navigate("/route")}
-              className="
-                group relative inline-flex items-center gap-3
-                bg-gradient-to-r from-[#4ade80] to-[#22c55e]
-                text-[#0a0f1e] font-bold text-sm tracking-widest
-                px-8 py-4 rounded-xl overflow-hidden
-                hover:shadow-[0_0_40px_rgba(74,222,128,0.3)]
-                active:scale-[0.98] transition-all duration-200
-              "
+              className="group relative inline-flex items-center gap-3 px-8 py-6 rounded-xl overflow-hidden tracking-widest hover:shadow-[0_0_40px_rgba(74,222,128,0.22)]"
             >
               {/* shimmer */}
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/15 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
               <span>경로 찾기 시작</span>
               <span className="group-hover:translate-x-1 transition-transform duration-200">→</span>
-            </button>
+            </Button>
           </div>
         </section>
 
@@ -107,17 +102,12 @@ export default function WelcomePage() {
         <section className="pb-16">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {STATS.map(({ label, value }) => (
-              <div
-                key={label}
-                className="
-                  rounded-xl border border-white/[0.07] border-t-[#4ade80]/20
-                  bg-white/[0.02] p-5 text-center
-                  hover:bg-white/[0.04] transition-all duration-200
-                "
-              >
-                <div className="text-2xl font-bold text-[#4ade80] mb-1.5">{value}</div>
-                <div className="text-white/30 text-xs tracking-widest">{label}</div>
-              </div>
+              <Card key={label} className="border-t-[#4ade80]/20 hover:bg-white/[0.04] transition-all duration-200">
+                <CardContent className="p-5 text-center">
+                  <div className="text-2xl font-bold text-[#4ade80] mb-1.5">{value}</div>
+                  <div className="text-white/30 text-xs tracking-widest">{label}</div>
+                </CardContent>
+              </Card>
             ))}
           </div>
         </section>

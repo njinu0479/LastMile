@@ -203,6 +203,10 @@ func formatDetourExplanation(detourIndex float64) string {
 func classifyError(err error) int {
 	msg := err.Error()
 	switch {
+	// 데이터/지원 범위 문제는 404로 분류 (클라이언트에서 "입력/형식 오류"로 오해하지 않도록)
+	case strings.Contains(msg, "데이터가 없습니다") ||
+		strings.Contains(msg, "지원 범위"):
+		return http.StatusNotFound
 	case strings.Contains(msg, "유효성 검사") ||
 		strings.Contains(msg, "형식") ||
 		strings.Contains(msg, "동일") ||

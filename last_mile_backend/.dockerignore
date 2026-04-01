@@ -1,0 +1,12 @@
+.env
+data/
+scripts/
+terminals/
+agent-transcripts/
+**/*.test
+**/*.log
+.git
+.github
+node_modules
+dist
+

@@ -551,7 +551,7 @@ func (r *PostgresRepository) CreateGateway(ctx context.Context, gw *Gateway) (*G
 
 // UpdateGatewayStatus : 게이트웨이 상태를 업데이트합니다.
 // (ID, 새로운 상태, 처리 사유/비고 총 3개의 string 인자를 받습니다.)
-func (r *PostgresRepository) UpdateGatewayStatus(ctx context.Context, id string, status string, remarks string) error {
+func (r *PostgresRepository) UpdateGatewayStatus(ctx context.Context, id string, status string, reviewerID string) error {
 	// remarks(비고) 필드도 함께 업데이트하도록 쿼리를 구성합니다.
 	// DB 스키마에 remarks 또는 admin_note 컬럼이 있다고 가정합니다.
 	const query = `
@@ -559,7 +559,7 @@ func (r *PostgresRepository) UpdateGatewayStatus(ctx context.Context, id string,
     SET status = $1, reviewed_by = $2, updated_at = NOW()
     WHERE id = $3
 `
-	result, err := r.db.ExecContext(ctx, query, status, remarks, id)
+	result, err := r.db.ExecContext(ctx, query, status, reviewerID, id)
 	if err != nil {
 		return fmt.Errorf("게이트웨이 상태 업데이트 실패: %w", err)
 	}
@@ -570,6 +570,57 @@ func (r *PostgresRepository) UpdateGatewayStatus(ctx context.Context, id string,
 	}
 
 	return nil
+}
+
+// AddGatewayEvent : 게이트웨이 이벤트 로그 추가
+func (r *PostgresRepository) AddGatewayEvent(ctx context.Context, gatewayID, eventType, actorID, reason string) error {
+	const query = `
+		INSERT INTO gateway_events (gateway_id, event_type, actor_id, reason)
+		VALUES ($1::uuid, $2, NULLIF($3,'')::uuid, NULLIF($4,''))
+	`
+	_, err := r.db.ExecContext(ctx, query, gatewayID, eventType, actorID, reason)
+	if err != nil {
+		return fmt.Errorf("gateway_events insert 실패: %w", err)
+	}
+	return nil
+}
+
+// ListGatewayEvents : 게이트웨이 이벤트 로그 조회
+func (r *PostgresRepository) ListGatewayEvents(ctx context.Context, gatewayID string) ([]*GatewayEvent, error) {
+	const query = `
+		SELECT id, gateway_id, event_type, COALESCE(actor_id::text,''), COALESCE(reason,''), created_at
+		FROM gateway_events
+		WHERE gateway_id = $1
+		ORDER BY created_at ASC
+	`
+	rows, err := r.db.QueryxContext(ctx, query, gatewayID)
+	if err != nil {
+		return nil, fmt.Errorf("gateway_events 쿼리 실패: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]*GatewayEvent, 0)
+	for rows.Next() {
+		var id, gid, etype, actor, reason string
+		var created time.Time
+		if err := rows.Scan(&id, &gid, &etype, &actor, &reason, &created); err != nil {
+			return nil, fmt.Errorf("gateway_events 스캔 실패: %w", err)
+		}
+		ev := &GatewayEvent{
+			ID:        id,
+			GatewayID: gid,
+			EventType: etype,
+			ActorID:   actor,
+			Reason:    reason,
+			CreatedAt: created,
+		}
+		out = append(out, ev)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("gateway_events 순회 실패: %w", err)
+	}
+
+	return out, nil
 }
 
 // UpdateNodeSafetyScore : ETL 프로세스에서 계산된 안전 점수를 특정 노드에 반영합니다.
@@ -612,16 +663,67 @@ func (r *PostgresRepository) GetAreaGeometry(ctx context.Context, areaID string)
 	return &area, nil
 }
 
+type gatewayRow struct {
+	ID         string         `db:"id"`
+	Lat        float64        `db:"lat"`
+	Lng        float64        `db:"lng"`
+	Type       string         `db:"type"`
+	Status     string         `db:"status"`
+	Properties []byte         `db:"properties"`
+	ReportedBy sql.NullString `db:"reported_by"`
+	ReviewedBy sql.NullString `db:"reviewed_by"`
+	CreatedAt  time.Time      `db:"created_at"`
+	UpdatedAt  time.Time      `db:"updated_at"`
+	DecisionReason sql.NullString `db:"decision_reason"`
+	DecisionAt     sql.NullTime   `db:"decision_at"`
+}
+
+func decodeGatewayRow(row gatewayRow) (*Gateway, error) {
+	var props map[string]interface{}
+	if len(row.Properties) > 0 {
+		if err := json.Unmarshal(row.Properties, &props); err != nil {
+			return nil, fmt.Errorf("properties 역직렬화 실패: %w", err)
+		}
+	}
+
+	gw := &Gateway{
+		ID:         row.ID,
+		Lat:        row.Lat,
+		Lng:        row.Lng,
+		Type:       row.Type,
+		Status:     row.Status,
+		Properties: props,
+		CreatedAt:  row.CreatedAt,
+		UpdatedAt:  row.UpdatedAt,
+	}
+	if row.ReportedBy.Valid {
+		gw.ReportedBy = row.ReportedBy.String
+	}
+	if row.ReviewedBy.Valid {
+		gw.ReviewedBy = row.ReviewedBy.String
+	}
+	if row.DecisionReason.Valid {
+		gw.DecisionReason = row.DecisionReason.String
+	}
+	if row.DecisionAt.Valid {
+		t := row.DecisionAt.Time
+		gw.DecisionAt = &t
+	}
+	return gw, nil
+}
+
 // GetGatewayByID : ID를 통해 특정 게이트웨이의 상세 정보를 조회합니다.
 func (r *PostgresRepository) GetGatewayByID(ctx context.Context, id string) (*Gateway, error) {
 	const query = `
-        SELECT id, name, lat, lng, description, type, status, created_at, updated_at
+        SELECT id, lat, lng, type, status, properties, reported_by, reviewed_by, created_at, updated_at,
+			   NULL::text as decision_reason,
+			   NULL::timestamptz as decision_at
         FROM gateways
         WHERE id = $1
     `
 
-	var gw Gateway
-	err := r.db.GetContext(ctx, &gw, query, id)
+	var row gatewayRow
+	err := r.db.GetContext(ctx, &row, query, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("해당 ID의 게이트웨이를 찾을 수 없습니다: %s", id)
@@ -629,24 +731,73 @@ func (r *PostgresRepository) GetGatewayByID(ctx context.Context, id string) (*Ga
 		return nil, fmt.Errorf("게이트웨이 조회 실패: %w", err)
 	}
 
-	return &gw, nil
+	return decodeGatewayRow(row)
 }
 
 // ListPendingGateways : 승인 대기 중(status = 'pending')인 게이트웨이 목록을 가져옵니다.
 func (r *PostgresRepository) ListPendingGateways(ctx context.Context) ([]*Gateway, error) {
 	const query = `
-		SELECT id, name, lat, lng, description, type, status, created_at, updated_at
+		SELECT id, lat, lng, type, status, properties, reported_by, reviewed_by, created_at, updated_at,
+			   NULL::text as decision_reason,
+			   NULL::timestamptz as decision_at
 		FROM gateways
 		WHERE status = 'pending'
 		ORDER BY created_at ASC
 	`
 
-	var gateways []*Gateway
-	// sqlx의 SelectContext를 사용하여 여러 행을 한 번에 슬라이스로 스캔합니다.
-	err := r.db.SelectContext(ctx, &gateways, query)
+	var rows []gatewayRow
+	err := r.db.SelectContext(ctx, &rows, query)
 	if err != nil {
 		return nil, fmt.Errorf("대기 중인 게이트웨이 목록 조회 실패: %w", err)
 	}
 
-	return gateways, nil
+	out := make([]*Gateway, 0, len(rows))
+	for _, row := range rows {
+		gw, err := decodeGatewayRow(row)
+		if err != nil {
+			return nil, fmt.Errorf("대기 게이트웨이 파싱 실패: %w", err)
+		}
+		out = append(out, gw)
+	}
+
+	return out, nil
+}
+
+// ListGateways : 상태별/전체 제보 목록 (관리자용)
+// status가 빈 문자열이면 전체, 아니면 해당 status만
+func (r *PostgresRepository) ListGateways(ctx context.Context, status string) ([]*Gateway, error) {
+	const query = `
+		SELECT
+		  g.id, g.lat, g.lng, g.type, g.status, g.properties, g.reported_by, g.reviewed_by, g.created_at, g.updated_at,
+		  ev.reason as decision_reason,
+		  ev.created_at as decision_at
+		FROM gateways g
+		LEFT JOIN LATERAL (
+		  SELECT reason, created_at
+		  FROM gateway_events
+		  WHERE gateway_id = g.id
+		    AND event_type IN ('approved','rejected')
+		  ORDER BY created_at DESC
+		  LIMIT 1
+		) ev ON TRUE
+		WHERE ($1 = '' OR status = $1)
+		ORDER BY created_at DESC
+		LIMIT 200
+	`
+
+	var rows []gatewayRow
+	err := r.db.SelectContext(ctx, &rows, query, status)
+	if err != nil {
+		return nil, fmt.Errorf("게이트웨이 목록 조회 실패: %w", err)
+	}
+
+	out := make([]*Gateway, 0, len(rows))
+	for _, row := range rows {
+		gw, err := decodeGatewayRow(row)
+		if err != nil {
+			return nil, fmt.Errorf("게이트웨이 파싱 실패: %w", err)
+		}
+		out = append(out, gw)
+	}
+	return out, nil
 }

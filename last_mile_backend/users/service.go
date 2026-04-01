@@ -12,7 +12,10 @@ package users
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"unicode"
 
 	"golang.org/x/crypto/bcrypt"
@@ -57,9 +60,10 @@ func NewUserService(repo UserRepository, jm *core.JWTManager) UserService {
 
 // SignUpRequest : POST /api/v1/users/signup 요청 바디
 type SignUpRequest struct {
-	Email    string `json:"email"     binding:"required,email"`
-	Password string `json:"password"  binding:"required"`
-	UserType string `json:"user_type" binding:"required,oneof=standard wheelchair stroller"`
+	Email     string `json:"email"      binding:"required,email"`
+	Password  string `json:"password"   binding:"required"`
+	UserType  string `json:"user_type"  binding:"required,oneof=standard wheelchair stroller"`
+	AdminCode string `json:"admin_code" binding:"omitempty"`
 }
 
 // SignUpResponse : 회원가입 응답 (토큰 포함)
@@ -110,10 +114,23 @@ func (s *userServiceImpl) SignUp(
 	}
 
 	// ── 3. 사용자 DB 저장 ─────────────────────────────────────────
+	role := "user"
+	if strings.TrimSpace(req.AdminCode) != "" {
+		expected := strings.TrimSpace(os.Getenv("ADMIN_SIGNUP_CODE"))
+		if expected == "" {
+			return nil, errors.New("관리자 가입이 비활성화되어 있습니다")
+		}
+		if strings.TrimSpace(req.AdminCode) != expected {
+			return nil, errors.New("관리자 초대 코드가 올바르지 않습니다")
+		}
+		role = "admin"
+	}
+
 	newUser := &User{
 		Email:        req.Email,
 		PasswordHash: string(hash),
 		UserType:     req.UserType,
+		Role:         role,
 	}
 	createdUser, err := s.repo.CreateUser(ctx, newUser)
 	if err != nil {

@@ -10,6 +10,11 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { navigationAPI, spatialAPI } from "../api/client";
 import { useAuth } from "../App";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { Slider } from "../components/ui/slider";
+import { Card } from "../components/ui/card";
 
 // ── 타입 ────────────────────────────────────────────────────────
 
@@ -62,6 +67,14 @@ const ROUTE_TYPES: Pick<RouteResult, "type" | "label" | "color">[] = [
 
 export default function RoutePage() {
   const { preferences } = useAuth();
+
+  // 검색 응답 레이스 방지용 (가장 마지막 요청만 결과 반영)
+  const originSearchSeq = useRef(0);
+  const destSearchSeq = useRef(0);
+  const originAbortRef = useRef<AbortController | null>(null);
+  const destAbortRef = useRef<AbortController | null>(null);
+  const originDebounceRef = useRef<number | null>(null);
+  const destDebounceRef = useRef<number | null>(null);
 
   // 장소 검색
   const [originQuery, setOriginQuery]       = useState("");
@@ -152,20 +165,90 @@ useEffect(() => {
 
   // ── 장소 검색 ─────────────────────────────────────────────────
   const searchPlaces = useCallback(async (query: string, isOrigin: boolean) => {
-    if (query.length < 2) return;
-    try {
-      const { data } = await spatialAPI.search(query);
-      const places: Place[] = (data.results ?? []).map((r) => ({
-  name: r.title,
-  address: r.address,
-  lat: r.lat,
-  lng: r.lng,
-}));
-if (isOrigin) setOriginResults(places);
-else setDestResults(places);
-    } catch {
-      // 검색 실패는 조용히 처리
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      if (isOrigin) setOriginResults([]);
+      else setDestResults([]);
+      return;
     }
+
+    const seqRef = isOrigin ? originSearchSeq : destSearchSeq;
+    const abortRef = isOrigin ? originAbortRef : destAbortRef;
+    const debounceRef = isOrigin ? originDebounceRef : destDebounceRef;
+
+    const mySeq = ++seqRef.current;
+    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+
+    debounceRef.current = window.setTimeout(async () => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const { data } = await spatialAPI.search(trimmed, {
+          signal: controller.signal,
+        });
+        if (seqRef.current !== mySeq) return;
+        // 네이버 Local Search mapx/mapy는 보통 WGS84*1e7 정수로 내려온다.
+        // 환경에 따라 TM128으로 오해하기 쉬우므로 둘 다 처리한다.
+        const toLatLng = (x: number, y: number) =>
+          new Promise<{ lat: number; lng: number }>((resolve, reject) => {
+            try {
+              // case 1) WGS84 * 1e7
+              if (x > 1000 && y > 1000) {
+                resolve({ lat: y / 1e7, lng: x / 1e7 });
+                return;
+              }
+
+              // case 2) TM128 (requires Maps JS)
+              if (typeof window.naver === "undefined") {
+                reject(new Error("naver maps not loaded"));
+                return;
+              }
+
+              // 환경에 따라 TM128Coord 타입이 없을 수 있어 Point로 폴백한다.
+              const maps = window.naver.maps as unknown as {
+                TM128Coord?: new (x: number, y: number) => unknown;
+                Point: new (x: number, y: number) => unknown;
+                TransCoord: {
+                  fromTM128ToLatLng: (tm: unknown, cb: (latlng: naver.maps.LatLng) => void) => void;
+                };
+              };
+
+              const tm =
+                typeof maps.TM128Coord === "function"
+                  ? new maps.TM128Coord(x, y)
+                  : new maps.Point(x, y);
+
+              maps.TransCoord.fromTM128ToLatLng(tm, (latlng) => {
+                resolve({ lat: latlng.lat(), lng: latlng.lng() });
+              });
+            } catch (e) {
+              reject(e);
+            }
+          });
+
+        const places: Place[] = await Promise.all(
+          (data.results ?? []).map(async (r) => {
+            // tm128_x/y가 있으면 그걸 우선 변환
+            if (typeof r.tm128_x === "number" && typeof r.tm128_y === "number") {
+              try {
+                const { lat, lng } = await toLatLng(r.tm128_x, r.tm128_y);
+                return { name: r.title, address: r.address, lat, lng };
+              } catch {
+                // fallback
+              }
+            }
+            return { name: r.title, address: r.address, lat: r.lat, lng: r.lng };
+          })
+        );
+        if (isOrigin) setOriginResults(places);
+        else setDestResults(places);
+      } catch (e: unknown) {
+        // AbortError는 무시
+        if ((e as { name?: string })?.name === "CanceledError") return;
+      }
+    }, 200);
   }, []);
 
   // ── 경로 찾기 ─────────────────────────────────────────────────
@@ -220,9 +303,9 @@ else setDestResults(places);
   };
 
   return (
-    <div className="h-screen flex flex-col md:flex-row bg-[#0a0f1e] font-['IBM_Plex_Mono',monospace]">
+    <div className="h-screen flex flex-col md:flex-row bg-[hsl(var(--background))]">
       {/* ── 좌측 패널 ── */}
-      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/5 overflow-y-auto">
+      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto">
         <div className="p-6 border-b border-white/5">
           <h2 className="text-white/60 text-xs tracking-[0.3em] mb-4">
             경로 찾기
@@ -288,22 +371,15 @@ else setDestResults(places);
                     {LEVEL_LABELS[weights[key] ?? 0]}
                   </span>
                 </div>
-                {/* 4단계 버튼 */}
-                <div className="flex gap-1">
-                  {[0, 1, 2, 3].map((level) => (
-                    <button
-                      key={level}
-                      onClick={() =>
-                        setWeights((prev) => ({ ...prev, [key]: level }))
-                      }
-                      className={`flex-1 h-1.5 rounded-full transition-all ${
-                        level <= (weights[key] ?? 0)
-                          ? "bg-[#4ade80]"
-                          : "bg-white/10"
-                      }`}
-                    />
-                  ))}
-                </div>
+                <Slider
+                  min={0}
+                  max={3}
+                  step={1}
+                  value={[weights[key] ?? 0]}
+                  onValueChange={(v) =>
+                    setWeights((prev) => ({ ...prev, [key]: v[0] ?? 0 }))
+                  }
+                />
                 <p className="text-white/20 text-[10px] mt-1">{desc}</p>
               </div>
             ))}
@@ -317,20 +393,20 @@ else setDestResults(places);
               {error}
             </p>
           )}
-          <button
+          <Button
             onClick={handleFindRoute}
             disabled={loading}
-            className="w-full bg-[#4ade80] text-[#0a0f1e] font-bold text-xs tracking-widest py-3 rounded-lg hover:bg-[#86efac] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full tracking-widest py-6 rounded-xl"
           >
             {loading ? (
               <span className="inline-flex items-center gap-2">
-                <span className="w-3 h-3 border-2 border-[#0a0f1e]/30 border-t-[#0a0f1e] rounded-full animate-spin" />
+                <span className="w-3 h-3 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
                 경로 계산 중...
               </span>
             ) : (
               "경로 찾기 →"
             )}
-          </button>
+          </Button>
         </div>
 
         {/* 경로 결과 카드 */}
@@ -343,27 +419,29 @@ else setDestResults(places);
               <button
                 key={route.type}
                 onClick={() => setSelectedRoute(route)}
-                className={`w-full text-left p-4 rounded-xl border transition-all ${
+                className={`w-full text-left ${
                   selectedRoute?.type === route.type
-                    ? "border-white/20 bg-white/[0.06]"
-                    : "border-white/5 bg-white/[0.02] hover:border-white/10"
+                    ? "ring-1 ring-white/20"
+                    : "hover:ring-1 hover:ring-white/10"
                 }`}
               >
-                <div className="flex items-center justify-between mb-1">
-                  <span
-                    className="text-xs font-bold"
-                    style={{ color: route.color }}
-                  >
-                    {route.label}
-                  </span>
-                  <span className="text-white/40 text-xs">
-                    {route.estimated_minutes}분
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 text-[10px] text-white/30">
-                  <span>{(route.distance_meters / 1000).toFixed(2)} km</span>
-                  <span>우회율 ×{route.detour_index?.toFixed(2) ?? "-"}</span>
-                </div>
+                <Card className="p-4">
+                  <div className="flex items-center justify-between mb-1">
+                    <span
+                      className="text-xs font-bold"
+                      style={{ color: route.color }}
+                    >
+                      {route.label}
+                    </span>
+                    <span className="text-white/40 text-xs">
+                      {route.estimated_minutes}분
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-[10px] text-white/30">
+                    <span>{(route.distance_meters / 1000).toFixed(2)} km</span>
+                    <span>우회율 ×{route.detour_index?.toFixed(2) ?? "-"}</span>
+                  </div>
+                </Card>
               </button>
             ))}
           </div>
@@ -408,25 +486,19 @@ function SearchField({
 }) {
   return (
     <div className="relative">
-      <label className="block text-white/30 text-[10px] tracking-widest mb-1.5">
+      <Label className="block text-white/30 text-[10px] tracking-widest mb-1.5">
         {label}
-      </label>
-      <div
-        className={`flex items-center gap-2 bg-white/5 border rounded-lg px-3 py-2.5 transition-all ${
-          selected
-            ? "border-[#4ade80]/40"
-            : "border-white/10 focus-within:border-white/20"
-        }`}
-      >
+      </Label>
+      <div className="relative">
         <span className="text-white/30 text-xs">
           {selected ? "◉" : "○"}
         </span>
-        <input
+        <Input
           type="text"
           value={query}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 bg-transparent text-white text-xs placeholder-white/20 focus:outline-none"
+          className={selected ? "border-[#4ade80]/40" : "border-white/10"}
         />
       </div>
 

@@ -15,10 +15,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
+	"strings"
 	"time"
 
 	"last_mile_backend/navigation"
@@ -42,6 +45,13 @@ type GatewayRepository interface {
 
 	// ListPendingGateways : 검토 대기 중인 제보 목록 (관리자용)
 	ListPendingGateways(ctx context.Context) ([]*Gateway, error)
+	// ListGateways : 상태별/전체 제보 목록 (관리자용)
+	ListGateways(ctx context.Context, status string) ([]*Gateway, error)
+
+	// AddGatewayEvent : 게이트웨이 이벤트 로그 추가
+	AddGatewayEvent(ctx context.Context, gatewayID, eventType, actorID, reason string) error
+	// ListGatewayEvents : 게이트웨이 이벤트 로그 조회
+	ListGatewayEvents(ctx context.Context, gatewayID string) ([]*GatewayEvent, error)
 }
 
 // AreaRepository : 공원/광장 공간 데이터 계약
@@ -74,7 +84,19 @@ type Gateway struct {
 	ReviewedBy string                 `db:"reviewed_by" json:"reviewed_by,omitempty"`
 	CreatedAt  time.Time              `db:"created_at"  json:"created_at"`
 	UpdatedAt  time.Time              `db:"updated_at"  json:"updated_at"`
+	DecisionReason string             `db:"-"           json:"decision_reason,omitempty"`
+	DecisionAt     *time.Time         `db:"-"           json:"decision_at,omitempty"`
 	// Name, Description 제거 (스키마에 없는 컬럼)
+}
+
+// GatewayEvent : 게이트웨이 제보/검토 이벤트 로그
+type GatewayEvent struct {
+	ID        string    `json:"id"`
+	GatewayID string    `json:"gateway_id"`
+	EventType string    `json:"event_type"`
+	ActorID   string    `json:"actor_id,omitempty"`
+	Reason    string    `json:"reason,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // AreaGeometry : 공원/광장의 공간 구조 전체
@@ -153,8 +175,11 @@ type NaverSearchResult struct {
 	Title    string  `json:"title"`       // 장소명 (HTML 태그 포함 가능)
 	Address  string  `json:"address"`     // 지번 주소
 	RoadAddr string  `json:"roadAddress"` // 도로명 주소
-	Lat      float64 `json:"lat"`         // 위도 (mapx/mapy 변환 후)
-	Lng      float64 `json:"lng"`         // 경도
+	// 네이버 Local Search의 mapx/mapy는 TM128(KATECH) 좌표일 수 있어 클라이언트에서 변환이 필요하다.
+	Tm128X float64 `json:"tm128_x"` // 경도(X) 계열
+	Tm128Y float64 `json:"tm128_y"` // 위도(Y) 계열
+	Lat    float64 `json:"lat"`     // (옵션) 위도 — 클라이언트에서 재계산 권장
+	Lng    float64 `json:"lng"`     // (옵션) 경도 — 클라이언트에서 재계산 권장
 	Category string  `json:"category"`    // 업종 카테고리
 }
 
@@ -215,8 +240,10 @@ func (c *NaverSearchClient) Search(ctx context.Context, query string) ([]NaverSe
 	// 쿼리 파라미터 안전하게 조립 (문자열 직접 연결 금지)
 	params := url.Values{}
 	params.Set("query", query)    // url.Values.Set이 내부적으로 인코딩 처리
-	params.Set("display", "5")    // 최대 5건 반환
-	params.Set("sort", "comment") // 정확도순
+	// 상위 N개만 받으면 정답 후보(역/행정구역)가 잘릴 수 있음.
+	// 충분히 많이 받아서 서버에서 재랭킹 후 5개만 내려준다.
+	params.Set("display", "30")
+	params.Set("sort", "sim") // 유사도(정확도) 기반
 
 	reqURL := c.baseURL + "?" + params.Encode()
 
@@ -260,30 +287,39 @@ func (c *NaverSearchClient) Search(ctx context.Context, query string) ([]NaverSe
 func convertNaverItems(items []naverAPIItem) []NaverSearchResult {
 	results := make([]NaverSearchResult, 0, len(items))
 	for _, item := range items {
-		lat, lng := parseNaverCoords(item.Mapy, item.Mapx)
+		// Naver Local Search의 mapx/mapy는 보통 WGS84 * 1e7 정수 문자열로 내려온다.
+		// (과거 문서/환경에 따라 TM128으로 오해하기 쉬움)
+		rawY, rawX := parseNaverTM128(item.Mapy, item.Mapx)
+		lat, lng := 0.0, 0.0
+		if rawX > 1000 && rawY > 1000 {
+			// WGS84 * 1e7 → degrees
+			lat = rawY / 1e7
+			lng = rawX / 1e7
+		}
 		results = append(results, NaverSearchResult{
 			Title:    stripHTMLTags(item.Title),
 			Address:  item.Address,
 			RoadAddr: item.RoadAddress,
 			Category: item.Category,
-			Lat:      lat,
-			Lng:      lng,
+			// rawX/rawY는 원본 mapx/mapy를 그대로 유지 (클라이언트 호환용)
+			Tm128X: rawX,
+			Tm128Y: rawY,
+			Lat:    lat,
+			Lng:    lng,
 		})
 	}
 	return results
 }
 
-// parseNaverCoords : 네이버 mapx/mapy 문자열 → float64 위경도 변환
-// 네이버는 좌표를 위도×10^7, 경도×10^7 정수 문자열로 반환
-func parseNaverCoords(mapy, mapx string) (lat, lng float64) {
-	// strconv.ParseFloat로 파싱 후 1e7 나누기
+// parseNaverTM128 : 네이버 mapx/mapy 문자열 → float64(TM128) 파싱
+func parseNaverTM128(mapy, mapx string) (y, x float64) {
 	parseFloat := func(s string) float64 {
 		if s == "" {
 			return 0
 		}
 		var v float64
 		fmt.Sscanf(s, "%f", &v)
-		return v / 1e7
+		return v
 	}
 	return parseFloat(mapy), parseFloat(mapx)
 }
@@ -403,6 +439,7 @@ func (s *SpatialService) GetGraphContext(
 type CreateGatewayRequest struct {
 	Lat        float64                `json:"lat"`
 	Lng        float64                `json:"lng"`
+	PathCoords []Coordinate           `json:"path_coords"`
 	Type       string                 `json:"type"`
 	Properties map[string]interface{} `json:"properties"`
 }
@@ -422,12 +459,23 @@ func (s *SpatialService) CreateGateway(
 		return nil, fmt.Errorf("게이트웨이 요청 유효성 오류: %w", err)
 	}
 
+	// 멀티 포인트 제보면 대표 좌표는 첫 점으로 저장하고, 전체 경로는 properties에 저장
+	props := req.Properties
+	if props == nil {
+		props = map[string]interface{}{}
+	}
+	if len(req.PathCoords) > 0 {
+		props["path_coords"] = req.PathCoords
+		req.Lat = req.PathCoords[0].Lat
+		req.Lng = req.PathCoords[0].Lng
+	}
+
 	gw := &Gateway{
 		Lat:        req.Lat,
 		Lng:        req.Lng,
 		Type:       req.Type,
 		Status:     "pending", // 항상 pending으로 시작
-		Properties: req.Properties,
+		Properties: props,
 		ReportedBy: reporterID,
 	}
 
@@ -436,16 +484,40 @@ func (s *SpatialService) CreateGateway(
 		return nil, fmt.Errorf("게이트웨이 저장 실패: %w", err)
 	}
 
+	// 이벤트 로그 (reported)
+	if err := s.repo.AddGatewayEvent(ctx, created.ID, "reported", reporterID, ""); err != nil {
+		log.Printf("[spatial] gateway_events 기록 실패 (reported) | gateway_id=%s | err=%v", created.ID, err)
+	}
+
 	return created, nil
 }
 
 // validateGatewayRequest : 게이트웨이 제보 유효성 검사
 func validateGatewayRequest(req CreateGatewayRequest) error {
-	if req.Lat < 33.0 || req.Lat > 43.0 {
-		return errors.New("위도가 대한민국 범위를 벗어났습니다 (33 ~ 43)")
+	// 좌표 유효성 검사 (단일 or path)
+	validateCoord := func(lat, lng float64) error {
+		if lat < 33.0 || lat > 43.0 {
+			return errors.New("위도가 대한민국 범위를 벗어났습니다 (33 ~ 43)")
+		}
+		if lng < 124.0 || lng > 132.0 {
+			return errors.New("경도가 대한민국 범위를 벗어났습니다 (124 ~ 132)")
+		}
+		return nil
 	}
-	if req.Lng < 124.0 || req.Lng > 132.0 {
-		return errors.New("경도가 대한민국 범위를 벗어났습니다 (124 ~ 132)")
+
+	if len(req.PathCoords) > 0 {
+		if len(req.PathCoords) < 2 {
+			return errors.New("지름길 경로는 최소 2개의 점이 필요합니다")
+		}
+		for _, p := range req.PathCoords {
+			if err := validateCoord(p.Lat, p.Lng); err != nil {
+				return err
+			}
+		}
+	} else {
+		if err := validateCoord(req.Lat, req.Lng); err != nil {
+			return err
+		}
 	}
 
 	allowedTypes := map[string]bool{
@@ -513,7 +585,24 @@ func (s *SpatialService) UpdateGatewayStatus(
 		return fmt.Errorf("게이트웨이 상태 업데이트 실패: %w", err)
 	}
 
+	// 이벤트 로그 (approved/rejected) + 사유 저장
+	if err := s.repo.AddGatewayEvent(ctx, gatewayID, req.Status, adminID, req.Reason); err != nil {
+		log.Printf("[spatial] gateway_events 기록 실패 (%s) | gateway_id=%s | err=%v", req.Status, gatewayID, err)
+	}
+
 	return nil
+}
+
+// ListGatewayEvents : 게이트웨이 이벤트 타임라인 조회 (관리자용)
+func (s *SpatialService) ListGatewayEvents(ctx context.Context, gatewayID string) ([]*GatewayEvent, error) {
+	if gatewayID == "" {
+		return nil, errors.New("gateway_id가 비어있습니다")
+	}
+	events, err := s.repo.ListGatewayEvents(ctx, gatewayID)
+	if err != nil {
+		return nil, fmt.Errorf("게이트웨이 이벤트 조회 실패: %w", err)
+	}
+	return events, nil
 }
 
 // ListPendingGateways : 검토 대기 중인 제보 목록 조회 (관리자 전용)
@@ -521,6 +610,22 @@ func (s *SpatialService) ListPendingGateways(ctx context.Context) ([]*Gateway, e
 	gws, err := s.repo.ListPendingGateways(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("대기 중 게이트웨이 목록 조회 실패: %w", err)
+	}
+	return gws, nil
+}
+
+// ListGateways : 상태별/전체 제보 목록 조회 (관리자 전용)
+// status: "pending"|"approved"|"rejected"|""(all)
+func (s *SpatialService) ListGateways(ctx context.Context, status string) ([]*Gateway, error) {
+	if status != "" {
+		allowed := map[string]bool{"pending": true, "approved": true, "rejected": true}
+		if !allowed[status] {
+			return nil, fmt.Errorf("허용되지 않는 status: %q", status)
+		}
+	}
+	gws, err := s.repo.ListGateways(ctx, status)
+	if err != nil {
+		return nil, fmt.Errorf("게이트웨이 목록 조회 실패: %w", err)
 	}
 	return gws, nil
 }
@@ -550,6 +655,86 @@ func (s *SpatialService) SearchPlace(
 	results, err := s.naverClient.Search(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("장소 검색 실패: %w", err)
+	}
+
+	// "이름(상호)" 중심으로 보이도록 title 매칭 결과를 우선 정렬.
+	// Naver Local Search는 주소/지번/상호를 모두 검색하므로, 짧은 입력에서 주소 기반 결과가
+	// 상위로 섞여 보일 수 있음 → title에 입력어가 포함된 항목을 먼저 보여줌.
+	normQ := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(query), " ", ""))
+	if normQ != "" && len(results) > 1 {
+		type scored struct {
+			r     NaverSearchResult
+			score int
+			pos   int // 매칭 위치 (작을수록 우선)
+			idx   int
+		}
+		scoredList := make([]scored, 0, len(results))
+		for i, r := range results {
+			title := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(stripHTMLTags(r.Title)), " ", ""))
+			addr := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(r.Address), " ", ""))
+			road := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(r.RoadAddr), " ", ""))
+
+			const noPos = 1 << 30
+			score := 0
+			pos := noPos
+
+		// 1) 장소명(title) 매칭을 최우선 (정확일치/접두어 > 포함)
+			if title != "" {
+			if title == normQ {
+				score = 5
+				pos = 0
+			} else
+				if strings.HasPrefix(title, normQ) {
+					score = 4
+					pos = 0
+				} else if p := strings.Index(title, normQ); p >= 0 {
+					score = 3
+					pos = p
+				}
+			}
+
+			// 2) title 매칭이 없으면 주소/도로명 매칭을 사용하되, "매칭 위치"가 앞일수록 우선
+			if score == 0 {
+				bestPos := noPos
+				if addr != "" {
+					if p := strings.Index(addr, normQ); p >= 0 && p < bestPos {
+						bestPos = p
+					}
+				}
+				if road != "" {
+					if p := strings.Index(road, normQ); p >= 0 && p < bestPos {
+						bestPos = p
+					}
+				}
+				if bestPos != noPos {
+					score = 2
+					pos = bestPos
+				}
+			}
+
+			scoredList = append(scoredList, scored{r: r, score: score, pos: pos, idx: i})
+		}
+
+		sort.SliceStable(scoredList, func(i, j int) bool {
+			if scoredList[i].score == scoredList[j].score {
+				if scoredList[i].pos != scoredList[j].pos {
+					return scoredList[i].pos < scoredList[j].pos
+				}
+				return scoredList[i].idx < scoredList[j].idx
+			}
+			return scoredList[i].score > scoredList[j].score
+		})
+
+		reordered := make([]NaverSearchResult, 0, len(results))
+		for _, s := range scoredList {
+			reordered = append(reordered, s.r)
+		}
+		results = reordered
+	}
+
+	// 최종 반환은 5개로 제한
+	if len(results) > 5 {
+		results = results[:5]
 	}
 
 	return &PlaceSearchResponse{

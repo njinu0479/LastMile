@@ -24,9 +24,6 @@ dist-ssr
 *.sw?
 .env
 .env.local
-.env
-.env.local
-.env
-.env.local
 .env.development
-.env.local
+.env.production
+.env.test

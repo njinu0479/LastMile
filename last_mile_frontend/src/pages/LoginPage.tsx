@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../App";
 import { authAPI, type UserType } from "../api/client";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 
 type Tab = "login" | "signup";
 type Step = "idle" | "loading" | "error";
@@ -26,6 +28,8 @@ export default function LoginPage() {
   const [email, setEmail]       = useState("");
   const [password, setPassword] = useState("");
   const [userType, setUserType] = useState<UserType>("standard");
+  const [isAdminSignup, setIsAdminSignup] = useState(false);
+  const [adminCode, setAdminCode] = useState("");
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +53,12 @@ export default function LoginPage() {
     setStep("loading");
     setError("");
     try {
-      const { data } = await authAPI.signup(email, password, userType);
+      const { data } = await authAPI.signup(
+        email,
+        password,
+        userType,
+        isAdminSignup ? adminCode : undefined
+      );
       await login(data.tokens.access_token, data.tokens.refresh_token);
       navigate("/welcome");
     } catch (err: unknown) {
@@ -62,7 +71,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0f1e] flex items-center justify-center p-4 font-['IBM_Plex_Mono',monospace] relative overflow-hidden">
+    <div className="min-h-screen bg-[hsl(var(--background))] flex items-center justify-center p-4 relative overflow-hidden">
 
       {/* 배경 그리드 */}
       <div
@@ -171,6 +180,38 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {/* 관리자 가입 (초대코드) */}
+              <div className="border border-white/10 bg-white/[0.02] rounded-xl p-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAdminSignup((v) => !v);
+                    setAdminCode("");
+                  }}
+                  className={`w-full flex items-center justify-between text-xs tracking-widest ${
+                    isAdminSignup ? "text-[#fbbf24]" : "text-white/35 hover:text-white/55"
+                  }`}
+                >
+                  <span>관리자 가입</span>
+                  <span className="text-[10px]">{isAdminSignup ? "ON" : "OFF"}</span>
+                </button>
+                {isAdminSignup && (
+                  <div className="mt-3">
+                    <Field
+                      label="관리자 초대 코드"
+                      type="password"
+                      value={adminCode}
+                      onChange={setAdminCode}
+                      placeholder="초대 코드를 입력"
+                      icon="⛨"
+                    />
+                    <p className="text-white/20 text-[10px] mt-2">
+                      코드가 일치할 때만 admin 권한으로 생성됩니다.
+                    </p>
+                  </div>
+                )}
+              </div>
+
               {error && <ErrorMsg msg={error} />}
               <SubmitBtn loading={step === "loading"} label="가입하기" />
             </form>
@@ -200,31 +241,22 @@ function Field({
 }) {
   return (
     <div className="group">
-      <label className="block text-white/35 text-xs tracking-widest mb-2 group-focus-within:text-[#4ade80]/70 transition-colors duration-200">
+      <label className="block text-[hsl(var(--muted-foreground))] text-xs tracking-widest mb-2 group-focus-within:text-[hsl(var(--primary))] transition-colors duration-200">
         {label}
       </label>
       <div className="relative">
         {icon && (
-          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/20 text-sm group-focus-within:text-[#4ade80]/50 transition-colors duration-200 select-none">
+          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[hsl(var(--muted-foreground))] text-sm group-focus-within:text-[hsl(var(--primary))] transition-colors duration-200 select-none opacity-70">
             {icon}
           </span>
         )}
-        <input
+        <Input
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           required
-          className="
-            w-full bg-white/[0.04] border border-white/[0.08] rounded-xl
-            pl-10 pr-4 py-3 text-white text-sm placeholder-white/15
-            focus:outline-none
-            focus:border-l-2 focus:border-l-[#4ade80]/60
-            focus:border-[#4ade80]/30
-            focus:ring-1 focus:ring-[#4ade80]/10
-            focus:bg-white/[0.06]
-            transition-all duration-200
-          "
+          className="pl-10 bg-white/[0.02] border-white/10 text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground))] focus-visible:ring-[hsl(var(--ring))] focus-visible:ring-offset-0"
         />
       </div>
     </div>
@@ -242,29 +274,17 @@ function ErrorMsg({ msg }: { msg: string }) {
 
 function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
   return (
-    <button
+    <Button
       type="submit"
       disabled={loading}
-      className="
-        group mt-2 w-full
-        bg-gradient-to-r from-[#4ade80] to-[#22c55e]
-        text-[#0a0f1e] font-bold text-sm tracking-widest
-        py-3.5 rounded-xl
-        hover:from-[#86efac] hover:to-[#4ade80]
-        hover:shadow-[0_0_30px_rgba(74,222,128,0.25)]
-        active:scale-[0.98]
-        transition-all duration-200
-        disabled:opacity-40 disabled:cursor-not-allowed
-        flex items-center justify-center gap-2
-        relative overflow-hidden
-      "
+      className="group mt-2 w-full tracking-widest py-6 rounded-xl relative overflow-hidden"
     >
       {/* 호버 시 shimmer 효과 */}
       <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
 
       {loading ? (
         <>
-          <span className="w-4 h-4 border-2 border-[#0a0f1e]/30 border-t-[#0a0f1e] rounded-full animate-spin" />
+          <span className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
           <span>처리 중...</span>
         </>
       ) : (
@@ -273,6 +293,6 @@ function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
           <span className="translate-x-0 group-hover:translate-x-1 transition-transform duration-200">→</span>
         </>
       )}
-    </button>
+    </Button>
   );
 }

@@ -88,6 +88,8 @@ type edgeRow struct {
 	distanceM  float64
 	hasStair   bool
 	isMainRoad bool
+	light      float64
+	cctv       float64
 }
 
 // ─────────────────────────────────────────
@@ -190,6 +192,21 @@ func main() {
 		isStair := hw == "steps"
 		isMain := mainRoad[hw]
 
+		// 안전 feature(가로등/CCTV)는 별도 데이터(ETL)가 없으면 기본값(0.5)으로 고정되어
+		// shortest/balanced/safe가 같은 경로로 수렴하기 쉽다.
+		// 따라서 OSM 태그/도로 유형 기반의 휴리스틱 기본값을 부여한다.
+		baseLight := 0.35
+		if isMain {
+			baseLight = 0.75
+		}
+		if strings.EqualFold(el.Tags["lit"], "yes") {
+			baseLight = 0.9
+		}
+		baseCCTV := 0.25
+		if isMain {
+			baseCCTV = 0.65
+		}
+
 		prevIntersection := el.Refs[0]
 		accDist := 0.0
 
@@ -235,6 +252,7 @@ func main() {
 						allEdges = append(allEdges, edgeRow{
 							id: edgeID, fromID: fromID, toID: toID,
 							distanceM: accDist, hasStair: isStair, isMainRoad: isMain,
+							light: baseLight, cctv: baseCCTV,
 						})
 						// 역방향
 						reverseID := fmt.Sprintf("e_%d_%d_%d_rev", el.ID, curRef, prevIntersection)
@@ -243,6 +261,7 @@ func main() {
 							allEdges = append(allEdges, edgeRow{
 								id: reverseID, fromID: toID, toID: fromID,
 								distanceM: accDist, hasStair: isStair, isMainRoad: isMain,
+								light: baseLight, cctv: baseCCTV,
 							})
 						}
 					}
@@ -332,13 +351,15 @@ func flushEdges(ctx context.Context, db *sqlx.DB, rows []edgeRow) (skipped int, 
 			distance_meters, has_stair, slope_grade,
 			light_density, cctv_density,
 			is_main_road, is_in_park, is_active
-		) VALUES ($1,$2,$3,$4,$5,0.0,0.5,0.5,$6,false,true)
+		) VALUES ($1,$2,$3,$4,$5,0.0,$6,$7,$8,false,true)
 		ON CONFLICT (id) DO NOTHING`
 
 	for _, r := range rows {
 		if _, e := db.ExecContext(ctx, q,
 			r.id, r.fromID, r.toID,
-			r.distanceM, r.hasStair, r.isMainRoad,
+			r.distanceM, r.hasStair,
+			r.light, r.cctv,
+			r.isMainRoad,
 		); e != nil {
 			skipped++
 			continue

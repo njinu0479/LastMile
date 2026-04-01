@@ -119,7 +119,7 @@ func (r *PostgresUserRepository) CreateUser(
 		u.Email,        // $1
 		u.PasswordHash, // $2 — bcrypt 해시
 		u.UserType,     // $3
-		"user",         // $4 — 신규 가입은 항상 일반 유저
+		u.Role,         // $4 — 기본은 user, 관리자 초대코드로 admin 가능
 	).StructScan(&created)
 
 	if err != nil {

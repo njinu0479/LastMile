@@ -1,0 +1,69 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: lastmile-db
+    environment:
+      POSTGRES_DB: lastmile
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - lastmile_pgdata:/var/lib/postgresql/data
+      - ./last_mile_backend/db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lastmile"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./last_mile_backend
+      dockerfile: Dockerfile
+    container_name: lastmile-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/lastmile?sslmode=disable
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-to-a-secret-at-least-32-chars-long-please}
+      NAVER_CLIENT_ID: ${NAVER_CLIENT_ID:-}
+      NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET:-}
+      ADMIN_SIGNUP_CODE: ${ADMIN_SIGNUP_CODE:-}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    restart: unless-stopped
+
+  seed:
+    image: golang:1.26-alpine
+    container_name: lastmile-seed
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/lastmile?sslmode=disable
+      OSM_FILE: /seed/seoul_sample_big.json
+    volumes:
+      - ./last_mile_backend:/app:ro
+      - ./last_mile_backend/scripts:/seed:ro
+    command: ["/usr/local/go/bin/go", "run", "./cmd/seed/main.go"]
+    profiles: ["manual"]
+
+  frontend:
+    build:
+      context: ./last_mile_frontend
+      dockerfile: Dockerfile
+    container_name: lastmile-frontend
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: http://localhost:${BACKEND_PORT:-8080}
+      VITE_NAVER_MAP_CLIENT_ID: ${VITE_NAVER_MAP_CLIENT_ID:-}
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+
+volumes:
+  lastmile_pgdata:
+

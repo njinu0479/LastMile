@@ -16,6 +16,7 @@ import LoginPage from "./pages/LoginPage";
 import WelcomePage from "./pages/WelcomePage";
 import RoutePage from "./pages/RoutePage";
 import GatewayPage from "./pages/GatewayPage";
+import AdminGatewaysPage from "./pages/AdminGatewaysPage";
 import ProfilePage from "./pages/ProfilePage";
 import Layout from "./components/Layout";
 
@@ -107,6 +108,13 @@ function PublicOnlyRoute() {
   return user ? <Navigate to="/welcome" replace /> : <Outlet />;
 }
 
+function AdminOnlyRoute() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <AppLoader />;
+  if (!user) return <Navigate to="/login" replace />;
+  return user.role === "admin" ? <Outlet /> : <Navigate to="/welcome" replace />;
+}
+
 function AppLoader() {
   return (
     <div className="min-h-screen bg-[#0a0f1e] flex items-center justify-center">
@@ -141,6 +149,13 @@ export default function App() {
               <Route path="/route" element={<RoutePage />} />
               <Route path="/gateways" element={<GatewayPage />} />
               <Route path="/profile" element={<ProfilePage />} />
+            </Route>
+          </Route>
+
+          {/* 관리자 전용 */}
+          <Route element={<AdminOnlyRoute />}>
+            <Route element={<Layout />}>
+              <Route path="/admin/gateways" element={<AdminGatewaysPage />} />
             </Route>
           </Route>
 

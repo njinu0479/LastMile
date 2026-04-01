@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"sort"
+	"strings"
 )
 
 // ============================================================
@@ -227,6 +229,113 @@ func findNearestNodeInGraph(lat, lng float64, g *Graph) string {
 	return nearestID
 }
 
+// findNearestNodeInGraphWithDistance : 최근접 노드 ID + 거리(미터) 반환
+func findNearestNodeInGraphWithDistance(lat, lng float64, g *Graph) (string, float64) {
+	minDist := math.Inf(1)
+	nearestID := ""
+
+	for id, node := range g.Nodes {
+		d := haversineDistance(lat, lng, node.Lat, node.Lng)
+		if d < minDist {
+			minDist = d
+			nearestID = id
+		}
+	}
+
+	return nearestID, minDist
+}
+
+type nearestCandidate struct {
+	id   string
+	dist float64
+}
+
+// findNearestCandidates : 좌표 기준 최근접 노드 후보 K개 반환 (가까운 순)
+func findNearestCandidates(lat, lng float64, g *Graph, k int) []nearestCandidate {
+	if k <= 0 {
+		return nil
+	}
+	cands := make([]nearestCandidate, 0, k)
+
+	for id, node := range g.Nodes {
+		d := haversineDistance(lat, lng, node.Lat, node.Lng)
+		cands = append(cands, nearestCandidate{id: id, dist: d})
+	}
+
+	sort.Slice(cands, func(i, j int) bool { return cands[i].dist < cands[j].dist })
+	if len(cands) > k {
+		cands = cands[:k]
+	}
+	return cands
+}
+
+// areConnected : 그래프에서 start → end 도달 가능 여부(BFS)
+func areConnected(g *Graph, startID, endID string) bool {
+	if startID == endID {
+		return true
+	}
+	if _, ok := g.Nodes[startID]; !ok {
+		return false
+	}
+	if _, ok := g.Nodes[endID]; !ok {
+		return false
+	}
+
+	q := make([]string, 0, 256)
+	seen := make(map[string]struct{}, 256)
+	q = append(q, startID)
+	seen[startID] = struct{}{}
+
+	for len(q) > 0 {
+		cur := q[0]
+		q = q[1:]
+		for _, e := range g.AdjList[cur] {
+			nxt := e.ToID
+			if nxt == endID {
+				return true
+			}
+			if _, ok := seen[nxt]; ok {
+				continue
+			}
+			seen[nxt] = struct{}{}
+			q = append(q, nxt)
+		}
+	}
+	return false
+}
+
+// mapToConnectedNodes : 최근접 후보들 중 연결 가능한 start/end 노드 쌍 선택
+func mapToConnectedNodes(origin, dest Coordinate, g *Graph) (startID, endID string, startDist, endDist float64) {
+	starts := findNearestCandidates(origin.Lat, origin.Lng, g, 8)
+	ends := findNearestCandidates(dest.Lat, dest.Lng, g, 8)
+	if len(starts) == 0 || len(ends) == 0 {
+		return "", "", math.Inf(1), math.Inf(1)
+	}
+
+	// 가장 가까운 페어부터 시도 (휴리스틱: dist 합이 작은 순)
+	type pair struct {
+		s, t nearestCandidate
+		sum  float64
+	}
+	pairs := make([]pair, 0, len(starts)*len(ends))
+	for _, s := range starts {
+		for _, t := range ends {
+			pairs = append(pairs, pair{s: s, t: t, sum: s.dist + t.dist})
+		}
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].sum < pairs[j].sum })
+
+	for _, p := range pairs {
+		// dead-end/고립 노드로 매핑되면 경로 탐색이 자주 실패하므로, 연결성 검사 통과하는 페어를 고른다.
+		if areConnected(g, p.s.id, p.t.id) {
+			return p.s.id, p.t.id, p.s.dist, p.t.dist
+		}
+	}
+
+	// fallback: 연결성 무시하고 최단거리 매핑
+	return starts[0].id, ends[0].id, starts[0].dist, ends[0].dist
+}
+
 // ============================================================
 // 7. 입력값 유효성 검사
 // ============================================================
@@ -343,62 +452,70 @@ func (s *NavigationService) GetRoutes(ctx context.Context, req RouteRequest) (*R
 		return nil, fmt.Errorf("요청 유효성 검사 실패: %w", err)
 	}
 
-	// Step 2: 탐색 BBox 계산
-	minLat, minLng, maxLat, maxLng := calcBBox(req.Origin, req.Destination, s.bboxPaddingDeg)
+	// Step 2~5:
+	// - BBox를 점진적으로 확장하며 그래프 로드/스냅/경로탐색 재시도
+	// - 출발/도착이 도로(그래프) 밖인 경우에도 성공률을 높임
+	attemptMultipliers := []float64{1, 2, 4}
+	const maxSnapDistanceMeters = 2000.0
 
-	// Step 3: Spatial Repository에서 그래프 컨텍스트 로드
-	g, err := s.repo.LoadGraphContext(ctx, minLat, minLng, maxLat, maxLng)
-	if err != nil {
-		if !s.devMode {
-			return nil, fmt.Errorf("그래프 데이터 로드 실패: %w", err)
-		}
-		// 개발 모드: Spatial 레이어 미구현 상태에서 가짜 그래프로 폴백
-		g = loadFakeGraphContext()
-	}
+	var lastErr error
+	for attempt, mult := range attemptMultipliers {
+		padding := s.bboxPaddingDeg * mult
+		minLat, minLng, maxLat, maxLng := calcBBox(req.Origin, req.Destination, padding)
 
-	if len(g.Nodes) == 0 {
-		return nil, errors.New("해당 영역에 경로 데이터가 없습니다. 지원 범위 밖일 수 있습니다")
-	}
-
-	// Step 4: 출발/도착 좌표 → 그래프 내 최근접 노드 ID 매핑
-	// (실서비스: s.repo.FindNearestNodeID 사용 / 개발 모드: 인메모리 탐색)
-	startID, endID := "", ""
-
-	startID = findNearestNodeInGraph(req.Origin.Lat, req.Origin.Lng, g)
-	if startID == "" {
-		startID, err = s.repo.FindNearestNodeID(ctx, req.Origin.Lat, req.Origin.Lng, g)
+		g, err := s.repo.LoadGraphContext(ctx, minLat, minLng, maxLat, maxLng)
 		if err != nil {
-			return nil, fmt.Errorf("출발지 노드 탐색 실패: %w", err)
+			if !s.devMode {
+				return nil, fmt.Errorf("그래프 데이터 로드 실패: %w", err)
+			}
+			// 개발 모드: Spatial 레이어 미구현 상태에서 가짜 그래프로 폴백
+			g = loadFakeGraphContext()
 		}
-	}
-	endID = findNearestNodeInGraph(req.Destination.Lat, req.Destination.Lng, g)
-	if endID == "" {
-		endID, err = s.repo.FindNearestNodeID(ctx, req.Destination.Lat, req.Destination.Lng, g)
+
+		if len(g.Nodes) == 0 {
+			lastErr = errors.New("해당 영역에 경로 데이터가 없습니다. 지원 범위 밖일 수 있습니다")
+			continue
+		}
+
+		startID, endID, startDist, endDist := mapToConnectedNodes(req.Origin, req.Destination, g)
+		if startID == "" || endID == "" {
+			lastErr = errors.New("해당 좌표 주변에 경로 데이터가 없습니다. 지원 범위 밖일 수 있습니다")
+			continue
+		}
+		if startDist > maxSnapDistanceMeters || endDist > maxSnapDistanceMeters {
+			lastErr = errors.New("출발지/도착지가 도로에서 너무 멉니다. 가까운 도로로 이동 후 다시 시도해주세요")
+			continue
+		}
+
+		log.Printf("[nav] attempt=%d padding=%.4f | 출발 노드:%s(%.0fm) 도착 노드:%s(%.0fm)",
+			attempt+1, padding, startID, startDist, endID, endDist,
+		)
+
+		if startID == endID {
+			lastErr = errors.New("출발지와 도착지가 너무 가깝거나 도로 매핑이 불안정합니다. 다른 지점을 선택해 주세요")
+			continue
+		}
+
+		bundle, err := FindAllRoutes(g, startID, endID, req.CustomWeights)
 		if err != nil {
-			return nil, fmt.Errorf("도착지 노드 탐색 실패: %w", err)
+			lastErr = fmt.Errorf("경로 탐색 중 오류 발생: %w", err)
+			msg := err.Error()
+			// 연결 불가/그래프 단절은 BBox 확장 재시도로 완화되는 경우가 많음
+			if strings.Contains(msg, "연결되어 있지 않습니다") || strings.Contains(msg, "경로를 찾을 수 없습니다") {
+				continue
+			}
+			return nil, lastErr
 		}
+
+		return &RouteResponse{
+			Shortest: routeResultToDetail(bundle.Shortest),
+			Balanced: routeResultToDetail(bundle.Balanced),
+			Safe:     routeResultToDetail(bundle.Safe),
+		}, nil
 	}
 
-	log.Printf("[nav] 출발 노드: %s, 도착 노드: %s", startID, endID)
-
-	if startID == endID {
-		log.Printf("[nav] 동일 노드 매핑: startID=%s endID=%s", startID, endID)
-		return nil, errors.New("출발지와 도착지가 동일한 노드에 매핑되었습니다.")
+	if lastErr != nil {
+		return nil, lastErr
 	}
-
-	// Step 5: Engine 호출 — 3종 경로 병렬 탐색
-	bundle, err := FindAllRoutes(g, startID, endID, req.CustomWeights)
-	if err != nil {
-		log.Printf("[nav] FindAllRoutes 실패: %v", err)
-		return nil, fmt.Errorf("경로 탐색 중 오류 발생: %w", err)
-	}
-
-	// Step 6: RouteBundle → RouteResponse 변환
-	response := &RouteResponse{
-		Shortest: routeResultToDetail(bundle.Shortest),
-		Balanced: routeResultToDetail(bundle.Balanced),
-		Safe:     routeResultToDetail(bundle.Safe),
-	}
-
-	return response, nil
+	return nil, errors.New("경로를 찾지 못했습니다")
 }

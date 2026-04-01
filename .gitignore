@@ -1,0 +1,44 @@
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Node
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/.vite/
+**/.turbo/
+**/.next/
+**/coverage/
+**/*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Go
+**/*.exe
+**/*.test
+**/*.out
+**/bin/
+**/tmp/
+
+# Docker / compose
+**/.docker/
+
+# Local data / dumps (project-specific)
+data/
+**/data/
+*.sqlite
+*.db
+*.dump
+*.backup
+

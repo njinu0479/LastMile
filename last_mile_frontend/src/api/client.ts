@@ -122,13 +122,27 @@ export interface RouteResult {
   detour_index: number;
 }
 
+export interface RouteDetailResponse {
+  path: { lat: number; lng: number }[];
+  total_distance_meters: number;
+  detour_index: number;
+  summary: string;
+}
+
+export interface RouteResponse {
+  shortest: RouteDetailResponse | null;
+  balanced: RouteDetailResponse | null;
+  safe: RouteDetailResponse | null;
+}
+
 // Users
 export const authAPI = {
-  signup: (email: string, password: string, user_type: UserType) =>
+  signup: (email: string, password: string, user_type: UserType, admin_code?: string) =>
     api.post<{ user: User; tokens: TokenPair }>("/users/signup", {
       email,
       password,
       user_type,
+      ...(admin_code ? { admin_code } : {}),
     }),
 
   login: (email: string, password: string) =>
@@ -149,7 +163,7 @@ export const navigationAPI = {
     destination: { lat: number; lng: number },
     customWeights: Record<string, number>
   ) =>
-    api.post<{ routes: RouteResult[] }>("/navigation/route", {
+    api.post<RouteResponse>("/navigation/route", {
       origin,
       destination,
       custom_weights: customWeights,
@@ -158,23 +172,26 @@ export const navigationAPI = {
 
 // Spatial
 export const spatialAPI = {
-  search: (query: string) =>
+  search: (query: string, opts?: { signal?: AbortSignal }) =>
   api.get<{
     query: string;
     results: {
       title: string;
       address: string;
       roadAddress: string;
+      tm128_x?: number;
+      tm128_y?: number;
       lat: number;
       lng: number;
       category: string;
     }[];
     count: number;
-  }>("/spatial/search", { params: { query } }),
+  }>("/spatial/search", { params: { query }, signal: opts?.signal }),
 
   reportGateway: (data: {
-    lat: number;
-    lng: number;
+    lat?: number;
+    lng?: number;
+    path_coords?: { lat: number; lng: number }[];
     type: string;
     properties?: Record<string, unknown>;
   }) => api.post("/spatial/gateways", data),
@@ -191,9 +208,38 @@ export const spatialAPI = {
       }[];
     }>("/spatial/gateways/pending"),
 
-  approveGateway: (id: string) =>
-    api.patch(`/spatial/gateways/${id}`, { status: "approved" }),
+  getGateways: (status: "pending" | "approved" | "rejected" | "all" = "all") =>
+    api.get<{
+      gateways: {
+        id: string;
+        lat: number;
+        lng: number;
+        type: string;
+        status: string;
+        properties?: Record<string, unknown>;
+        created_at?: string;
+        updated_at?: string;
+        decision_reason?: string;
+        decision_at?: string;
+      }[];
+      count: number;
+    }>("/spatial/gateways", { params: { status } }),
 
-  rejectGateway: (id: string) =>
-    api.patch(`/spatial/gateways/${id}`, { status: "rejected" }),
+  approveGateway: (id: string, reason?: string) =>
+    api.patch(`/spatial/gateways/${id}/status`, { status: "approved", reason }),
+
+  rejectGateway: (id: string, reason?: string) =>
+    api.patch(`/spatial/gateways/${id}/status`, { status: "rejected", reason }),
+
+  getGatewayEvents: (id: string) =>
+    api.get<{
+      events: {
+        id: string;
+        gateway_id: string;
+        event_type: string;
+        actor_id?: string;
+        reason?: string;
+        created_at: string;
+      }[];
+    }>(`/spatial/gateways/${id}/events`),
 };

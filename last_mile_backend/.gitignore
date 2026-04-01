@@ -1,3 +1,4 @@
 .env
 last_mile_server
-*.json
+# OSM/seed artifacts (keep repo JSON allowed elsewhere)
+scripts/*.json

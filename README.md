@@ -1,10 +1,29 @@
-# Project Overview
+## Last Mile
+
+단순한 최단 거리가 아닌, **사용자의 성향/상황을 반영한 보행 경로**를 제공하는 프로젝트입니다.
+
+### 빠른 시작 (Docker Compose)
+
+- **실행**: `docker compose up --build`
+- **그래프 시딩(최초 1회)**: `docker compose --profile manual run --rm seed`
+
+포트 (기본값):
+- **프론트엔드**: `http://localhost:5173`
+- **백엔드**: `http://localhost:8080` (Swagger: `http://localhost:8080/swagger/index.html`)
+- **DB**: `localhost:5433` (db: `lastmile`)
+
+### 문서
+- **도커/실행**: `README.docker.md`
+- **백엔드 상세**: `README_BE.md`
+
+---
+
+## 프로젝트 개요
 
 ### Project name : Last Mile
 ### Core Objective : 단순한 최단 거리가 아닌, 사용자의 성향 및 상황을 반영한 최적의 '보행 경로' 제공
----
 
-# Problem Statement
+## 문제 정의
 
 ## 기존 방식의 한계
 

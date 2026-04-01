@@ -6,9 +6,26 @@ declare global {
       class Map {
         constructor(el: HTMLElement, opts: object);
         setCenter(latLng: LatLng): void;
+        setZoom(zoom: number, effect?: boolean): void;
+        fitBounds(bounds: LatLngBounds, margin?: { top: number; right: number; bottom: number; left: number }): void;
       }
       class LatLng {
         constructor(lat: number, lng: number);
+        lat(): number;
+        lng(): number;
+      }
+      class LatLngBounds {
+        constructor(sw: LatLng, ne: LatLng);
+        extend(latLng: LatLng): LatLngBounds;
+      }
+      class TM128Coord {
+        constructor(x: number, y: number);
+      }
+      namespace TransCoord {
+        function fromTM128ToLatLng(
+          tm128: TM128Coord,
+          callback: (latlng: LatLng) => void
+        ): void;
       }
       class Polyline {
         constructor(opts: object);

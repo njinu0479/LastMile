@@ -1,6 +1,8 @@
 // src/components/Layout.tsx
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../App";
+import { Button } from "./ui/button";
+import { Separator } from "./ui/separator";
 
 const NAV = [
   { to: "/welcome",  icon: "◈", label: "홈" },
@@ -17,6 +19,7 @@ function getInitials(email?: string) {
 
 // 현재 경로 → 페이지 타이틀
 function getPageTitle(pathname: string) {
+  if (pathname === "/admin/gateways") return "승인 대시보드";
   return NAV.find((n) => n.to === pathname)?.label ?? "";
 }
 
@@ -31,21 +34,21 @@ export default function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0f1e] flex font-['IBM_Plex_Mono',monospace]">
+    <div className="min-h-screen bg-[hsl(var(--background))] flex">
 
       {/* ── 사이드바 (데스크톱) ── */}
       <aside className="
         hidden md:flex
         w-60 flex-shrink-0 flex-col
         bg-gradient-to-b from-[#080c18] to-[#060a14]
-        border-r border-white/[0.06]
+        border-r border-white/10
         relative
       ">
         {/* 사이드바 상단 글로우 */}
         <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#4ade80]/30 to-transparent" />
 
         {/* 로고 영역 */}
-        <div className="h-16 flex items-center px-5 border-b border-white/[0.06] gap-3">
+        <div className="h-16 flex items-center px-5 border-b border-white/10 gap-3">
           <div className="relative flex items-center justify-center w-7 h-7">
             <div className="absolute inset-0 rounded-md bg-[#4ade80]/10 blur-sm" />
             <span className="relative text-[#4ade80] text-lg">◈</span>
@@ -94,10 +97,40 @@ export default function Layout() {
               )}
             </NavLink>
           ))}
+
+          {user?.role === "admin" && (
+            <NavLink
+              to="/admin/gateways"
+              className={({ isActive }) =>
+                `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 mt-2 ${
+                  isActive
+                    ? "bg-[#fbbf24]/10 text-[#fbbf24]"
+                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-[#fbbf24] rounded-full shadow-[0_0_8px_#fbbf24]" />
+                  )}
+                  <span
+                    className={`text-base w-5 text-center flex-shrink-0 transition-transform duration-200 ${
+                      isActive ? "scale-110" : "group-hover:scale-105"
+                    }`}
+                  >
+                    ⛨
+                  </span>
+                  <span className="tracking-wider">승인 대시보드</span>
+                  {isActive && <span className="ml-auto w-1 h-1 rounded-full bg-[#fbbf24]/70" />}
+                </>
+              )}
+            </NavLink>
+          )}
         </nav>
 
         {/* 하단 유저 영역 */}
-        <div className="p-3 border-t border-white/[0.06]">
+        <div className="p-3 border-t border-white/10">
           {/* 유저 정보 */}
           <div className="flex items-center gap-3 px-3 py-2.5 mb-1 rounded-lg bg-white/[0.02]">
             {/* 아바타 */}
@@ -119,18 +152,15 @@ export default function Layout() {
             </div>
           </div>
 
-          {/* 로그아웃 버튼 */}
-          <button
+          <Separator className="my-2 bg-white/10" />
+          <Button
+            variant="ghost"
+            className="w-full justify-start gap-3 text-white/25 hover:text-red-400 hover:bg-red-500/[0.07]"
             onClick={handleLogout}
-            className="
-              w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm
-              text-white/25 hover:text-red-400 hover:bg-red-500/[0.07]
-              transition-all duration-200 group
-            "
           >
-            <span className="text-base w-5 text-center transition-transform duration-200 group-hover:rotate-90">⊗</span>
+            <span className="text-base w-5 text-center">⊗</span>
             <span className="tracking-wider">로그아웃</span>
-          </button>
+          </Button>
         </div>
       </aside>
 
@@ -141,7 +171,7 @@ export default function Layout() {
         <header className="
           h-14 flex-shrink-0
           flex items-center justify-between
-          px-6 border-b border-white/[0.06]
+          px-6 border-b border-white/10
           bg-[#080c18]/60 backdrop-blur-sm
         ">
           <div className="flex items-center gap-2 text-xs text-white/25 tracking-widest">
@@ -176,7 +206,7 @@ export default function Layout() {
       <nav className="
         md:hidden fixed bottom-0 left-0 right-0 z-50
         bg-[#080c18]/95 backdrop-blur-md
-        border-t border-white/[0.08]
+        border-t border-white/10
         flex items-center justify-around
         px-2 pb-safe
       ">

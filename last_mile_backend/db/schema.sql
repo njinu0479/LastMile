@@ -1,5 +1,6 @@
 -- PostGIS 익스텐션
 CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- 1. nodes 테이블
 CREATE TABLE IF NOT EXISTS nodes (
@@ -56,6 +57,17 @@ CREATE TABLE IF NOT EXISTS gateways (
     created_at  TIMESTAMPTZ DEFAULT NOW(),
     updated_at  TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- 4-1. gateway_events 테이블 (제보/승인/반려 로그)
+CREATE TABLE IF NOT EXISTS gateway_events (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    gateway_id  UUID NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+    event_type  TEXT NOT NULL, -- reported | approved | rejected
+    actor_id    UUID REFERENCES users(id),
+    reason      TEXT,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_gateway_events_gateway_id ON gateway_events(gateway_id);
 
 -- 5. areas 테이블
 CREATE TABLE IF NOT EXISTS areas (

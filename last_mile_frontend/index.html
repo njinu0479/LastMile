@@ -1,45 +1,18 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Last Mile</title>
+    <!-- Pretendard -->
     <link
-  href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap"
-  rel="stylesheet"
-/>
-    <!-- Google Fonts: IBM Plex Mono -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&display=swap"
       rel="stylesheet"
+      as="style"
+      crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css"
     />
 
-    <!--
-      네이버 지도 API 스크립트
-      VITE 환경변수는 index.html에서 직접 사용 불가 → vite.config.ts의 html plugin 또는
-      아래처럼 별도 JS 파일로 동적 주입하는 방법 사용
-
-      ** 개발 시 임시 방법: CLIENT_ID를 직접 입력 **
-      프로덕션에서는 vite-plugin-html 또는 서버사이드 렌더링으로 주입할 것
-
-      발급 URL: https://www.ncloud.com/product/applicationService/maps
-      웹 서비스 URL에 http://localhost 추가 필요
-    -->
-    <script>
-      // 네이버 지도 동적 로드 (환경변수 대신 window.__NAVER_MAP_CLIENT_ID__ 사용)
-      (function () {
-        var clientId = window.__NAVER_MAP_CLIENT_ID__ || "NAVER_MAP_CLIENT_ID 입력!!!";
-        var script = document.createElement("script");
-        script.src =
-  "https://openapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=" +
-  clientId +
-  "&submodules=geocoder";
-        script.async = false;
-        document.head.appendChild(script);
-      })();
-    </script>
+    <script src="https://openapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=%VITE_NAVER_MAP_CLIENT_ID%&submodules=geocoder"></script>
   </head>
   <body>
     <div id="root"></div>

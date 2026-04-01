@@ -1,3 +1,12 @@
+## 백엔드(Go) 문서
+
+- 실행/도커는 `README.docker.md` 참고
+- API 사용은 Swagger: `http://localhost:8080/swagger/index.html`
+
+---
+
+### 디렉토리 개요
+
 last_mile_backend
 ├── core
 │   ├── jwt.go ✅
@@ -60,17 +69,6 @@ Repository → Service → Handler → Router
 - users: 사용자 관리 + 인증(JWT)
 - spatial: 위치 검색 + 외부 API 연동
 - navigation: 경로 탐색 (spatial 데이터 활용)
-
-## API Structure
-```
-/api/v1
- ├── /users
- ├── /spatial
- │    ├── /search
- │    └── /gateways/:id/status (Admin)
- └── /navigation
-      └── /route
-```
 
 ## API Structure
 ```

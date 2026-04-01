@@ -50,7 +50,9 @@ func (h *SpatialHandler) RegisterRoutes(r *gin.RouterGroup, jm *core.JWTManager)
 		admin := sp.Group("", core.AuthMiddleware(jm), core.AdminMiddleware())
 		{
 			admin.GET("/gateways/pending", h.HandleListPendingGateways)
+			admin.GET("/gateways", h.HandleListGateways)
 			admin.PATCH("/gateways/:gateway_id/status", h.HandleUpdateGatewayStatus)
+			admin.GET("/gateways/:gateway_id/events", h.HandleListGatewayEvents)
 		}
 	}
 }
@@ -133,12 +135,14 @@ func (h *SpatialHandler) HandleCreateGateway(c *gin.Context) {
 
 	var req CreateGatewayRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf("[spatial] 게이트웨이 제보 바디 파싱 실패 | 사용자:%s | err=%v", claims.UserID, err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "요청 형식 오류: " + err.Error()})
 		return
 	}
 
 	gw, err := h.service.CreateGateway(c.Request.Context(), req, claims.UserID)
 	if err != nil {
+		log.Printf("[spatial] 게이트웨이 제보 처리 실패 | 사용자:%s | err=%v", claims.UserID, err)
 		c.JSON(classifyError(err), gin.H{"error": err.Error()})
 		return
 	}
@@ -174,6 +178,28 @@ func (h *SpatialHandler) HandleListPendingGateways(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"pending_count": len(gws),
 		"gateways":      gws,
+	})
+}
+
+// ============================================================
+// 6. GET /api/v1/spatial/gateways?status=...  [Admin]
+// ============================================================
+
+func (h *SpatialHandler) HandleListGateways(c *gin.Context) {
+	status := strings.TrimSpace(c.Query("status"))
+	if status == "all" {
+		status = ""
+	}
+
+	gws, err := h.service.ListGateways(c.Request.Context(), status)
+	if err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"count":    len(gws),
+		"gateways": gws,
 	})
 }
 
@@ -228,6 +254,26 @@ func (h *SpatialHandler) HandleUpdateGatewayStatus(c *gin.Context) {
 		"new_status": req.Status,
 		"message":    fmt.Sprintf("게이트웨이가 '%s' 상태로 변경되었습니다", req.Status),
 	})
+}
+
+// ============================================================
+// 7. GET /api/v1/spatial/gateways/:gateway_id/events  [Admin]
+// ============================================================
+
+func (h *SpatialHandler) HandleListGatewayEvents(c *gin.Context) {
+	gatewayID := c.Param("gateway_id")
+	if gatewayID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "gateway_id가 필요합니다"})
+		return
+	}
+
+	events, err := h.service.ListGatewayEvents(c.Request.Context(), gatewayID)
+	if err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"events": events})
 }
 
 // ============================================================
