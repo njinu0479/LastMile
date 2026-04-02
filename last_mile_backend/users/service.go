@@ -97,11 +97,17 @@ type UpdatePreferencesRequest struct {
 // 3. 회원가입
 // ============================================================
 
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 // SignUp : 계정 생성 → 기본 가중치 초기화 → 토큰 발급
 func (s *userServiceImpl) SignUp(
 	ctx context.Context,
 	req SignUpRequest,
 ) (*SignUpResponse, error) {
+	req.Email = normalizeEmail(req.Email)
+
 	// ── 1. 비밀번호 복잡성 검증 ────────────────────────────────────
 	if err := validatePassword(req.Password); err != nil {
 		return nil, err
@@ -174,6 +180,8 @@ func (s *userServiceImpl) Login(
 	ctx context.Context,
 	req LoginRequest,
 ) (*core.TokenPair, error) {
+	req.Email = normalizeEmail(req.Email)
+
 	// ── 1. 이메일로 사용자 조회 ────────────────────────────────────
 	user, repoErr := s.repo.GetUserByEmail(ctx, req.Email)
 

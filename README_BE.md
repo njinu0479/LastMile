@@ -1,7 +1,7 @@
 ## 백엔드(Go) 문서
 
 - 실행/도커는 `README.docker.md` 참고
-- API 사용은 Swagger: `http://localhost:8080/swagger/index.html`
+- API 사용은 Swagger: `http://localhost:8081/swagger/index.html` (Docker/기본 포트 기준)
 
 ---
 
@@ -62,7 +62,7 @@ Repository → Service → Handler → Router
 4. 도메인별 컴포넌트 생성 (Repo → Service → Handler)
 5. 라우터(Gin) 설정 및 미들웨어 적용
 6. API 라우트 등록 (/api/v1)
-7. 서버 실행 (:8080)
+7. 서버 실행 (기본 :8080 바이너리 내부; Docker 호스트 매핑은 보통 :8081)
 ```
 
 ## Domains

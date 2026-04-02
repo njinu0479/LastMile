@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -799,5 +800,112 @@ func (r *PostgresRepository) ListGateways(ctx context.Context, status string) ([
 		}
 		out = append(out, gw)
 	}
+	return out, nil
+}
+
+// FetchAdminSafetyMapData : 관리자 지도용 — CCTV, security_lights, 계단 간선, 경사 간선, slope_samples 점
+func (r *PostgresRepository) FetchAdminSafetyMapData(
+	ctx context.Context,
+	minLat, minLng, maxLat, maxLng float64,
+	limit int,
+) (*AdminSafetyMapResponse, error) {
+	out := &AdminSafetyMapResponse{
+		MinLat: minLat, MinLng: minLng, MaxLat: maxLat, MaxLng: maxLng,
+		Limit:          limit,
+		CCTV:           []AdminSafetyMapCCTV{},
+		SecurityLights: []AdminSafetyMapLight{},
+		StairEdges:     []AdminSafetyMapEdgeSegment{},
+		SlopeEdges:     []AdminSafetyMapEdgeSegment{},
+		SlopeSamples:   []AdminSafetyMapSlopeSample{},
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+
+	envArgs := []interface{}{minLng, minLat, maxLng, maxLat, limit}
+
+	const qCCTV = `
+		SELECT lat, lng, purpose
+		FROM cctv_points
+		WHERE ST_Within(geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
+		LIMIT $5`
+	var cctv []AdminSafetyMapCCTV
+	if err := r.db.SelectContext(ctx, &cctv, qCCTV, envArgs...); err != nil {
+		if !strings.Contains(err.Error(), "does not exist") {
+			return nil, fmt.Errorf("cctv_points 조회 실패: %w", err)
+		}
+	} else {
+		out.CCTV = cctv
+	}
+
+	const qLights = `
+		SELECT lat, lng,
+		       COALESCE(NULLIF(TRIM(install_type), ''), '조명') AS install_type,
+		       COALESCE(address, '') AS address,
+		       COALESCE(mgmt_org, '') AS mgmt_org
+		FROM security_lights
+		WHERE ST_Within(geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
+		LIMIT $5`
+	var lights []AdminSafetyMapLight
+	if err := r.db.SelectContext(ctx, &lights, qLights, envArgs...); err != nil {
+		if !strings.Contains(err.Error(), "does not exist") {
+			return nil, fmt.Errorf("security_lights 조회 실패: %w", err)
+		}
+	} else {
+		out.SecurityLights = lights
+	}
+
+	const qStair = `
+		SELECT e.id, fn.lat AS a_lat, fn.lng AS a_lng, tn.lat AS b_lat, tn.lng AS b_lng,
+		       COALESCE(e.slope_grade, 0) AS slope_grade
+		FROM edges e
+		INNER JOIN nodes fn ON fn.id = e.from_node_id AND fn.is_active = TRUE
+		INNER JOIN nodes tn ON tn.id = e.to_node_id AND tn.is_active = TRUE
+		WHERE e.is_active = TRUE
+		  AND e.has_stair = TRUE
+		  AND e.id !~ '_rev$'
+		  AND ST_Within(fn.geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
+		  AND ST_Within(tn.geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
+		LIMIT $5`
+	var stairs []AdminSafetyMapEdgeSegment
+	if err := r.db.SelectContext(ctx, &stairs, qStair, envArgs...); err != nil {
+		return nil, fmt.Errorf("계단 간선 조회 실패: %w", err)
+	}
+	out.StairEdges = stairs
+
+	// 경사 간선: 미리보기는 slope_grade > 0 이면 모두 표시.
+	// (구버전 >= 0.02 는 scale_deg=30 기준 약 0.6° 이상만 남겨 대부분 구간이 비어 보였음)
+	const qSlopeEdge = `
+		SELECT e.id, fn.lat AS a_lat, fn.lng AS a_lng, tn.lat AS b_lat, tn.lng AS b_lng,
+		       e.slope_grade AS slope_grade
+		FROM edges e
+		INNER JOIN nodes fn ON fn.id = e.from_node_id AND fn.is_active = TRUE
+		INNER JOIN nodes tn ON tn.id = e.to_node_id AND tn.is_active = TRUE
+		WHERE e.is_active = TRUE
+		  AND COALESCE(e.slope_grade, 0) > 0
+		  AND e.id !~ '_rev$'
+		  AND ST_Within(fn.geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
+		  AND ST_Within(tn.geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
+		LIMIT $5`
+	var slopes []AdminSafetyMapEdgeSegment
+	if err := r.db.SelectContext(ctx, &slopes, qSlopeEdge, envArgs...); err != nil {
+		return nil, fmt.Errorf("경사 간선 조회 실패: %w", err)
+	}
+	out.SlopeEdges = slopes
+
+	const qSamples = `
+		SELECT lat, lng, slope_deg
+		FROM slope_samples
+		WHERE ST_Within(geom, ST_MakeEnvelope($1, $2, $3, $4, 4326))
+		LIMIT $5`
+	var samples []AdminSafetyMapSlopeSample
+	if err := r.db.SelectContext(ctx, &samples, qSamples, envArgs...); err != nil {
+		if !strings.Contains(err.Error(), "does not exist") {
+			return nil, fmt.Errorf("slope_samples 조회 실패: %w", err)
+		}
+	} else {
+		out.SlopeSamples = samples
+	}
+
 	return out, nil
 }

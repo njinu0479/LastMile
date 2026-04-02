@@ -66,6 +66,7 @@ type SpatialServiceRepository interface {
 	navigation.SpatialRepository // LoadGraphContext, FindNearestNodeID
 	GatewayRepository
 	AreaRepository
+	FetchAdminSafetyMapData(ctx context.Context, minLat, minLng, maxLat, maxLng float64, limit int) (*AdminSafetyMapResponse, error)
 }
 
 // ============================================================
@@ -112,6 +113,54 @@ type AreaGeometry struct {
 type Coordinate struct {
 	Lat float64 `json:"lat"`
 	Lng float64 `json:"lng"`
+}
+
+// AdminSafetyMapResponse : 관리자용 — DB에 반영된 CCTV·계단 간선·경사 간선/샘플 미리보기
+type AdminSafetyMapResponse struct {
+	MinLat float64 `json:"min_lat"`
+	MinLng float64 `json:"min_lng"`
+	MaxLat float64 `json:"max_lat"`
+	MaxLng float64 `json:"max_lng"`
+	Limit  int    `json:"limit"`
+
+	CCTV           []AdminSafetyMapCCTV        `json:"cctv"`
+	SecurityLights []AdminSafetyMapLight       `json:"security_lights"`
+	StairEdges     []AdminSafetyMapEdgeSegment `json:"stair_edges"`
+	SlopeEdges     []AdminSafetyMapEdgeSegment `json:"slope_edges"`
+	SlopeSamples   []AdminSafetyMapSlopeSample `json:"slope_sample_points"`
+}
+
+// AdminSafetyMapCCTV : cctv_points 한 행
+type AdminSafetyMapCCTV struct {
+	Lat     float64 `json:"lat" db:"lat"`
+	Lng     float64 `json:"lng" db:"lng"`
+	Purpose string  `json:"purpose" db:"purpose"`
+}
+
+// AdminSafetyMapLight : security_lights 한 행 (가로등·보안등)
+type AdminSafetyMapLight struct {
+	Lat         float64 `json:"lat" db:"lat"`
+	Lng         float64 `json:"lng" db:"lng"`
+	InstallType string  `json:"install_type" db:"install_type"`
+	Address     string  `json:"address" db:"address"`
+	MgmtOrg     string  `json:"mgmt_org" db:"mgmt_org"`
+}
+
+// AdminSafetyMapEdgeSegment : edges + 노드 좌표 (지도 선분)
+type AdminSafetyMapEdgeSegment struct {
+	ID         string  `json:"id" db:"id"`
+	ALat       float64 `json:"a_lat" db:"a_lat"`
+	ALng       float64 `json:"a_lng" db:"a_lng"`
+	BLat       float64 `json:"b_lat" db:"b_lat"`
+	BLng       float64 `json:"b_lng" db:"b_lng"`
+	SlopeGrade float64 `json:"slope_grade,omitempty" db:"slope_grade"`
+}
+
+// AdminSafetyMapSlopeSample : slope_samples 한 점
+type AdminSafetyMapSlopeSample struct {
+	Lat      float64 `json:"lat" db:"lat"`
+	Lng      float64 `json:"lng" db:"lng"`
+	SlopeDeg float64 `json:"slope_deg" db:"slope_deg"`
 }
 
 // GraphContextResponse : GET /graph-context 응답 구조체
@@ -429,6 +478,22 @@ func (s *SpatialService) GetGraphContext(
 		Nodes: nodes,
 		Edges: edges,
 	}, nil
+}
+
+// GetAdminSafetyMap : 관리자 — BBox 안 CCTV·security_lights·계단 간선·경사 간선·경사 샘플 점 조회
+func (s *SpatialService) GetAdminSafetyMap(
+	ctx context.Context,
+	minLat, minLng, maxLat, maxLng float64,
+	limit int,
+) (*AdminSafetyMapResponse, error) {
+	if limit <= 0 {
+		limit = 15000
+	}
+	const adminSafetyMapMaxLimit = 50000
+	if limit > adminSafetyMapMaxLimit {
+		limit = adminSafetyMapMaxLimit
+	}
+	return s.repo.FetchAdminSafetyMapData(ctx, minLat, minLng, maxLat, maxLng, limit)
 }
 
 // ============================================================

@@ -9,7 +9,7 @@
 
 포트 (기본값):
 - **프론트엔드**: `http://localhost:5173`
-- **백엔드**: `http://localhost:8080` (Swagger: `http://localhost:8080/swagger/index.html`)
+- **백엔드**: `http://localhost:8081` (Swagger: `/swagger/index.html`; Compose 기본, `8080`과 충돌 시 `BACKEND_PORT` 조정)
 - **DB**: `localhost:5433` (db: `lastmile`)
 
 ### 문서

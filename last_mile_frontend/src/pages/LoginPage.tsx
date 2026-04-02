@@ -40,10 +40,15 @@ export default function LoginPage() {
       await login(data.access_token, data.refresh_token);
       navigate("/welcome");
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error ?? "로그인에 실패했습니다";
-      setError(msg);
+      const ax = err as { response?: { status?: number; data?: { error?: string } } };
+      if (ax.response?.status === 401) {
+        setError(
+          ax.response?.data?.error ??
+            "이메일 또는 비밀번호가 맞지 않습니다. 회원가입 때 쓴 비밀번호인지 확인하세요. (관리자 메뉴는 계정 role이 admin일 때만 씁니다.)"
+        );
+      } else {
+        setError(ax.response?.data?.error ?? "로그인에 실패했습니다");
+      }
       setStep("error");
     }
   };
@@ -62,10 +67,14 @@ export default function LoginPage() {
       await login(data.tokens.access_token, data.tokens.refresh_token);
       navigate("/welcome");
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error ?? "회원가입에 실패했습니다";
-      setError(msg);
+      const ax = err as { response?: { status?: number; data?: { error?: string } } };
+      if (ax.response?.status === 409) {
+        setError(
+          "이미 가입된 이메일입니다. «로그인» 탭에서 같은 이메일·비밀번호로 들어가세요. 관리자로 새로 가입하려면 다른 이메일을 쓰거나, 기존 계정의 role을 DB에서 admin으로 올리세요."
+        );
+      } else {
+        setError(ax.response?.data?.error ?? "회원가입에 실패했습니다");
+      }
       setStep("error");
     }
   };

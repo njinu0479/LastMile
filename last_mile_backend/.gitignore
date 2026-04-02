@@ -2,3 +2,7 @@
 last_mile_server
 # OSM/seed artifacts (keep repo JSON allowed elsewhere)
 scripts/*.json
+# import_slope_json 입력 (GeoJSON에서 변환)
+!scripts/slope_latlng_samples.json
+
+scripts/.venv_slope/

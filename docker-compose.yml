@@ -32,11 +32,14 @@ services:
       NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET:-}
       ADMIN_SIGNUP_CODE: ${ADMIN_SIGNUP_CODE:-}
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      # 호스트 8080은 Jenkins 등과 충돌이 흔해 기본 8081
+      - "${BACKEND_PORT:-8081}:8080"
     restart: unless-stopped
 
   seed:
-    image: golang:1.26-alpine
+    build:
+      context: ./last_mile_backend
+      dockerfile: Dockerfile.seed
     container_name: lastmile-seed
     depends_on:
       db:
@@ -44,11 +47,12 @@ services:
     working_dir: /app
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/lastmile?sslmode=disable
-      OSM_FILE: /seed/seoul_sample_big.json
+      # 리포 내 기본 경로 (볼륨 /app 기준)
+      OSM_FILE: /app/scripts/seoul_all.json
+      SLOPE_JSON: /app/scripts/slope_latlng_samples.json
+      # 송파 CSV가 없으면 [2/3]은 자동 SKIP. 강제 생략: SKIP_SONGPA=1, SKIP_SLOPE=1
     volumes:
       - ./last_mile_backend:/app:ro
-      - ./last_mile_backend/scripts:/seed:ro
-    command: ["/usr/local/go/bin/go", "run", "./cmd/seed/main.go"]
     profiles: ["manual"]
 
   frontend:
@@ -59,7 +63,7 @@ services:
     depends_on:
       - backend
     environment:
-      VITE_API_URL: http://localhost:${BACKEND_PORT:-8080}
+      VITE_API_URL: http://localhost:${BACKEND_PORT:-8081}
       VITE_NAVER_MAP_CLIENT_ID: ${VITE_NAVER_MAP_CLIENT_ID:-}
     ports:
       - "${FRONTEND_PORT:-5173}:5173"

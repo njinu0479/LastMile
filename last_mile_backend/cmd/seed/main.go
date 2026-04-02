@@ -1,9 +1,9 @@
 // cmd/seed/main.go
 // Last Mile 프로젝트 — OSM 데이터 시딩 (2단계 방식)
 //
-// 핵심 전략:
-//   1단계: 교차로 노드만 탐지하여 전부 DB에 INSERT
-//   2단계: 노드가 모두 들어간 후 엣지 INSERT (FK 제약 위반 방지)
+// 핵심 전략 (원본 OSM 반영 순서):
+//   1단계: 교차로 기준으로 필요한 노드 ID·좌표만 수집 → DB(nodes)에 먼저 전부 반영
+//   2단계: 동일 OSM을 다시 스캔해 엣지만 수집 → 노드가 DB에 있음을 전제로 edges 반영 (FK 안전)
 //
 // 실행:
 //   OSM_FILE="scripts/seoul_all.json" go run ./cmd/seed/
@@ -170,13 +170,9 @@ func main() {
 		float64(len(intersections))/float64(len(nodeMap))*100,
 	)
 
-	// ── 4. 1단계: 노드 + 엣지 수집 (메모리) ──────────────────
-	// 핵심: 노드를 전부 DB에 넣은 후 엣지를 넣어야 FK 제약 위반 없음
+	// ── 4. 1차 스캔: 노드만 수집 (엣지는 아직 메모리에 쌓지 않음) ───────────
 	seenNodes := make(map[int64]bool)
-	seenEdges := make(map[string]bool)
-
 	var allNodes []nodeRow
-	var allEdges []edgeRow
 	wayCount := 0
 
 	for _, el := range osm.Elements {
@@ -187,14 +183,84 @@ func main() {
 		if !walkable[hw] || len(el.Refs) < 2 {
 			continue
 		}
-
 		wayCount++
-		isStair := hw == "steps"
-		isMain := mainRoad[hw]
 
-		// 안전 feature(가로등/CCTV)는 별도 데이터(ETL)가 없으면 기본값(0.5)으로 고정되어
-		// shortest/balanced/safe가 같은 경로로 수렴하기 쉽다.
-		// 따라서 OSM 태그/도로 유형 기반의 휴리스틱 기본값을 부여한다.
+		prevIntersection := el.Refs[0]
+		accDist := 0.0
+
+		for i := 1; i < len(el.Refs); i++ {
+			curRef := el.Refs[i]
+			prevRef := el.Refs[i-1]
+
+			prevCoord, ok1 := nodeMap[prevRef]
+			curCoord, ok2 := nodeMap[curRef]
+			if ok1 && ok2 {
+				accDist += haversineM(prevCoord.lat, prevCoord.lng, curCoord.lat, curCoord.lng)
+			}
+
+			if intersections[curRef] {
+				fromID := fmt.Sprintf("%d", prevIntersection)
+				toID := fmt.Sprintf("%d", curRef)
+
+				if !seenNodes[prevIntersection] {
+					seenNodes[prevIntersection] = true
+					if coord, ok := nodeMap[prevIntersection]; ok {
+						allNodes = append(allNodes, nodeRow{
+							id: fromID, lat: coord.lat, lng: coord.lng, nodeType: "street",
+						})
+					}
+				}
+				if !seenNodes[curRef] {
+					seenNodes[curRef] = true
+					if coord, ok := nodeMap[curRef]; ok {
+						allNodes = append(allNodes, nodeRow{
+							id: toID, lat: coord.lat, lng: coord.lng, nodeType: "street",
+						})
+					}
+				}
+
+				prevIntersection = curRef
+				accDist = 0.0
+			}
+		}
+	}
+
+	log.Printf("[seed] 1차 스캔 완료 — 노드: %d개, way: %d개", len(allNodes), wayCount)
+
+	// ── 5. 노드를 DB에 먼저 전부 반영 ─────────────────────────────
+	log.Printf("[seed] 노드 INSERT 시작...")
+	totalNodes := 0
+	for i := 0; i < len(allNodes); i += batchSize {
+		end := i + batchSize
+		if end > len(allNodes) {
+			end = len(allNodes)
+		}
+		batch := allNodes[i:end]
+		if err := flushNodes(ctx, db, batch); err != nil {
+			log.Fatalf("[seed] nodes flush 실패: %v", err)
+		}
+		totalNodes += len(batch)
+		if totalNodes%10000 == 0 || end == len(allNodes) {
+			log.Printf("[seed] nodes 누적: %d / %d", totalNodes, len(allNodes))
+		}
+	}
+	log.Printf("[seed] ✅ 노드 INSERT 완료: %d개", totalNodes)
+
+	// ── 6. 2차 스캔: 엣지만 수집 (노드는 이미 DB에 존재) ─────────────────
+	seenEdges := make(map[string]bool)
+	var allEdges []edgeRow
+
+	for _, el := range osm.Elements {
+		if el.Type != "way" {
+			continue
+		}
+		hw := strings.ToLower(el.Tags["highway"])
+		if !walkable[hw] || len(el.Refs) < 2 {
+			continue
+		}
+
+		isStair := stairEdgePenalty(hw, el.Tags)
+		isMain := mainRoad[hw]
 		baseLight := 0.35
 		if isMain {
 			baseLight = 0.75
@@ -224,27 +290,6 @@ func main() {
 				fromID := fmt.Sprintf("%d", prevIntersection)
 				toID := fmt.Sprintf("%d", curRef)
 
-				// 출발 노드 수집
-				if !seenNodes[prevIntersection] {
-					seenNodes[prevIntersection] = true
-					if coord, ok := nodeMap[prevIntersection]; ok {
-						allNodes = append(allNodes, nodeRow{
-							id: fromID, lat: coord.lat, lng: coord.lng, nodeType: "street",
-						})
-					}
-				}
-
-				// 도착 노드 수집
-				if !seenNodes[curRef] {
-					seenNodes[curRef] = true
-					if coord, ok := nodeMap[curRef]; ok {
-						allNodes = append(allNodes, nodeRow{
-							id: toID, lat: coord.lat, lng: coord.lng, nodeType: "street",
-						})
-					}
-				}
-
-				// 엣지 수집 (메모리에만)
 				if accDist >= 1.0 {
 					edgeID := fmt.Sprintf("e_%d_%d_%d", el.ID, prevIntersection, curRef)
 					if !seenEdges[edgeID] {
@@ -254,7 +299,6 @@ func main() {
 							distanceM: accDist, hasStair: isStair, isMainRoad: isMain,
 							light: baseLight, cctv: baseCCTV,
 						})
-						// 역방향
 						reverseID := fmt.Sprintf("e_%d_%d_%d_rev", el.ID, curRef, prevIntersection)
 						if !seenEdges[reverseID] {
 							seenEdges[reverseID] = true
@@ -273,29 +317,9 @@ func main() {
 		}
 	}
 
-	log.Printf("[seed] 수집 완료 — 노드: %d개, 엣지: %d개, way: %d개",
-		len(allNodes), len(allEdges), wayCount)
+	log.Printf("[seed] 2차 스캔 완료 — 엣지: %d개", len(allEdges))
 
-	// ── 5. 2단계: 노드 먼저 전부 INSERT ──────────────────────
-	log.Printf("[seed] 노드 INSERT 시작...")
-	totalNodes := 0
-	for i := 0; i < len(allNodes); i += batchSize {
-		end := i + batchSize
-		if end > len(allNodes) {
-			end = len(allNodes)
-		}
-		batch := allNodes[i:end]
-		if err := flushNodes(ctx, db, batch); err != nil {
-			log.Fatalf("[seed] nodes flush 실패: %v", err)
-		}
-		totalNodes += len(batch)
-		if totalNodes%10000 == 0 || end == len(allNodes) {
-			log.Printf("[seed] nodes 누적: %d / %d", totalNodes, len(allNodes))
-		}
-	}
-	log.Printf("[seed] ✅ 노드 INSERT 완료: %d개", totalNodes)
-
-	// ── 6. 3단계: 엣지 INSERT (노드 완료 후) ─────────────────
+	// ── 7. 엣지 INSERT (노드가 DB에 반영된 뒤) ─────────────────
 	log.Printf("[seed] 엣지 INSERT 시작...")
 	totalEdges := 0
 	totalSkipped := 0
@@ -307,7 +331,7 @@ func main() {
 		batch := allEdges[i:end]
 		skipped, err := flushEdges(ctx, db, batch)
 		if err != nil {
-			log.Printf("[seed] edges flush 경고: %v", err)
+			log.Fatalf("[seed] edges flush 실패 (노드 없이 엣지가 들어가면 경로가 깨집니다): %v", err)
 		}
 		totalEdges += len(batch) - skipped
 		totalSkipped += skipped
@@ -318,8 +342,25 @@ func main() {
 	}
 	log.Printf("[seed] ✅ 엣지 INSERT 완료: %d개 (스킵: %d개)", totalEdges, totalSkipped)
 
-	log.Printf("[seed] ✅ 완료 — 총 nodes: %d, 총 edges: %d, 처리된 way 수: %d",
+	log.Printf("[seed] ✅ 완료 — DB 반영 순서: nodes → edges | nodes: %d, edges: %d, way: %d",
 		totalNodes, totalEdges, wayCount)
+}
+
+// stairEdgePenalty: OSM highway=steps 이지만 ramp=yes 또는 휠체어 통행 가능이면
+// 경로 엔진의 계단 회피(has_stair)에 잡히지 않도록 false.
+func stairEdgePenalty(hw string, tags map[string]string) bool {
+	if hw != "steps" {
+		return false
+	}
+	r := strings.ToLower(strings.TrimSpace(tags["ramp"]))
+	if r == "yes" {
+		return false
+	}
+	w := strings.ToLower(strings.TrimSpace(tags["wheelchair"]))
+	if w == "yes" || w == "designated" {
+		return false
+	}
+	return true
 }
 
 // ─────────────────────────────────────────
@@ -361,8 +402,7 @@ func flushEdges(ctx context.Context, db *sqlx.DB, rows []edgeRow) (skipped int, 
 			r.light, r.cctv,
 			r.isMainRoad,
 		); e != nil {
-			skipped++
-			continue
+			return skipped, fmt.Errorf("edge %s (%s→%s): %w", r.id, r.fromID, r.toID, e)
 		}
 	}
 	return skipped, nil

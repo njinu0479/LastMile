@@ -143,7 +143,7 @@ func (r *PostgresUserRepository) GetUserByEmail(
 		SELECT id, email, password_hash, user_type, role, is_active, created_at, updated_at
 		FROM users
 		WHERE
-			email = $1         -- $1 바인딩: 이메일 Injection 방지
+			LOWER(email) = LOWER($1)
 			AND deleted_at IS NULL
 			AND is_active = TRUE
 	`

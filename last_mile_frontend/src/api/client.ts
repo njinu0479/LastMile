@@ -5,7 +5,7 @@
 import axios from "axios";
 import type { AxiosError, InternalAxiosRequestConfig } from "axios";
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
+const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8081";
 
 export const api = axios.create({
   baseURL: `${BASE_URL}/api/v1`,
@@ -242,4 +242,45 @@ export const spatialAPI = {
         created_at: string;
       }[];
     }>(`/spatial/gateways/${id}/events`),
+
+  /** 관리자: DB에 적재된 CCTV·가로등·계단·경사 시각화용 (네이버 지도 불필요) */
+  getAdminSafetyMap: (params?: {
+    min_lat?: number;
+    min_lng?: number;
+    max_lat?: number;
+    max_lng?: number;
+    limit?: number;
+  }) =>
+    api.get<{
+      min_lat: number;
+      min_lng: number;
+      max_lat: number;
+      max_lng: number;
+      limit: number;
+      cctv: { lat: number; lng: number; purpose: string }[];
+      security_lights: {
+        lat: number;
+        lng: number;
+        install_type: string;
+        address: string;
+        mgmt_org: string;
+      }[];
+      stair_edges: {
+        id: string;
+        a_lat: number;
+        a_lng: number;
+        b_lat: number;
+        b_lng: number;
+        slope_grade?: number;
+      }[];
+      slope_edges: {
+        id: string;
+        a_lat: number;
+        a_lng: number;
+        b_lat: number;
+        b_lng: number;
+        slope_grade: number;
+      }[];
+      slope_sample_points: { lat: number; lng: number; slope_deg: number }[];
+    }>("/spatial/safety-map", { params }),
 };

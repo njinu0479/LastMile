@@ -117,6 +117,44 @@ CREATE INDEX IF NOT EXISTS idx_gateways_geom ON gateways USING GIST(geom);
 CREATE INDEX IF NOT EXISTS idx_edges_from_node ON edges(from_node_id) WHERE is_active = TRUE;
 CREATE INDEX IF NOT EXISTS idx_edges_to_node   ON edges(to_node_id)   WHERE is_active = TRUE;
 
+-- 8. CCTV / 가로등 POI (scripts/import_songpa_safety.sh 등으로 적재)
+CREATE TABLE IF NOT EXISTS cctv_points (
+  id            bigserial PRIMARY KEY,
+  purpose       text NOT NULL,
+  address       text,
+  installed_ym  text,
+  mgmt_org      text,
+  lat           double precision NOT NULL,
+  lng           double precision NOT NULL,
+  geom          geometry(Point, 4326) GENERATED ALWAYS AS (ST_SetSRID(ST_MakePoint(lng, lat), 4326)) STORED,
+  source        text NOT NULL DEFAULT 'import',
+  data_date     date
+);
+CREATE INDEX IF NOT EXISTS idx_cctv_points_geom ON cctv_points USING GIST (geom);
+CREATE INDEX IF NOT EXISTS idx_cctv_points_purpose ON cctv_points (purpose);
+
+CREATE TABLE IF NOT EXISTS security_lights (
+  id            bigserial PRIMARY KEY,
+  address       text,
+  install_type  text,
+  mgmt_org      text,
+  lat           double precision NOT NULL,
+  lng           double precision NOT NULL,
+  geom          geometry(Point, 4326) GENERATED ALWAYS AS (ST_SetSRID(ST_MakePoint(lng, lat), 4326)) STORED,
+  source        text NOT NULL DEFAULT 'import',
+  data_date     date
+);
+CREATE INDEX IF NOT EXISTS idx_security_lights_geom ON security_lights USING GIST (geom);
+
+-- 9. 경사 샘플 (cmd/import_slope_json)
+CREATE TABLE IF NOT EXISTS slope_samples (
+  lat       double precision NOT NULL,
+  lng       double precision NOT NULL,
+  slope_deg double precision NOT NULL,
+  geom      geometry(Point, 4326) GENERATED ALWAYS AS (ST_SetSRID(ST_MakePoint(lng, lat), 4326)) STORED
+);
+CREATE INDEX IF NOT EXISTS idx_slope_samples_geom ON slope_samples USING GIST (geom);
+
 -- updated_at 자동 갱신 트리거
 CREATE OR REPLACE FUNCTION update_updated_at()
 RETURNS TRIGGER AS $$

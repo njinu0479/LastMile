@@ -86,8 +86,9 @@ export default function RoutePage() {
 
   // 가중치
   const [weights, setWeights] = useState<Record<string, number>>({
-    stair_avoidance: preferences?.stair_avoidance ?? 0,
-    slope_avoidance: preferences?.slope_avoidance ?? 0,
+    // 기본 1: 균형 경로에서 계단·오르막 회피가 체감되도록 (0이면 백엔드 기본 난이도만 적용)
+    stair_avoidance: preferences?.stair_avoidance ?? 1,
+    slope_avoidance: preferences?.slope_avoidance ?? 1,
     safety_priority: preferences?.safety_priority ?? 0,
     main_road_prefer: preferences?.main_road_prefer ?? 0,
   });
@@ -251,56 +252,84 @@ useEffect(() => {
     }, 200);
   }, []);
 
-  // ── 경로 찾기 ─────────────────────────────────────────────────
-  const handleFindRoute = async () => {
+  // 마지막으로 서버에 보내서 성공한 가중치(JSON). null이면 아직 ‘경로 찾기’ 전 → 슬라이더만으로는 요청 안 함.
+  const lastFetchedWeightsRef = useRef<string | null>(null);
+  const routeReqSeq = useRef(0);
+
+  useEffect(() => {
+    lastFetchedWeightsRef.current = null;
+    routeReqSeq.current += 1;
+    setLoading(false);
+  }, [origin?.lat, origin?.lng, destination?.lat, destination?.lng]);
+
+  const runRouteRequest = useCallback(
+    async (opts: { resetVisual: boolean }) => {
+      if (!origin || !destination) return;
+      const seq = (routeReqSeq.current += 1);
+
+      if (opts.resetVisual) {
+        setError("");
+        setRoutes([]);
+        setSelectedRoute(null);
+      }
+
+      setLoading(true);
+      try {
+        const { data } = await navigationAPI.getRoute(
+          { lat: origin.lat, lng: origin.lng },
+          { lat: destination.lat, lng: destination.lng },
+          weights
+        );
+
+        if (seq !== routeReqSeq.current) return;
+
+        const raw = data as unknown as {
+          shortest: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
+          balanced: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
+          safe: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
+        };
+
+        const enriched: RouteResult[] = [
+          { ...ROUTE_TYPES[0], coordinates: raw.shortest.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.shortest.total_distance_meters, detour_index: raw.shortest.detour_index, estimated_minutes: Math.ceil(raw.shortest.total_distance_meters / 67) },
+          { ...ROUTE_TYPES[1], coordinates: raw.balanced.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.balanced.total_distance_meters, detour_index: raw.balanced.detour_index, estimated_minutes: Math.ceil(raw.balanced.total_distance_meters / 67) },
+          { ...ROUTE_TYPES[2], coordinates: raw.safe.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.safe.total_distance_meters, detour_index: raw.safe.detour_index, estimated_minutes: Math.ceil(raw.safe.total_distance_meters / 67) },
+        ];
+        setRoutes(enriched);
+        setSelectedRoute(enriched[1]);
+        lastFetchedWeightsRef.current = JSON.stringify(weights);
+      } catch (err: unknown) {
+        if (seq !== routeReqSeq.current) return;
+        setError(
+          (err as { response?: { data?: { error?: string } } })?.response?.data
+            ?.error ?? "경로를 찾지 못했습니다"
+        );
+      } finally {
+        if (seq === routeReqSeq.current) setLoading(false);
+      }
+    },
+    [origin, destination, weights]
+  );
+
+  const handleFindRoute = useCallback(() => {
     if (!origin || !destination) {
       setError("출발지와 도착지를 모두 선택해주세요");
       return;
     }
+    void runRouteRequest({ resetVisual: true });
+  }, [origin, destination, runRouteRequest]);
 
-     // ✅ 임시 확인용 — 확인 후 삭제
-  console.log("보내는 데이터:", JSON.stringify({
-    origin: { lat: origin.lat, lng: origin.lng },
-    destination: { lat: destination.lat, lng: destination.lng },
-    custom_weights: weights,
-  }, null, 2));
+  // 이미 경로를 한 번 받은 뒤 슬라이더만 바꾼 경우 자동 재요청 (균형·안심이 새 가중치를 쓰도록)
+  useEffect(() => {
+    if (!origin || !destination) return;
+    if (lastFetchedWeightsRef.current === null) return;
+    const serialized = JSON.stringify(weights);
+    if (serialized === lastFetchedWeightsRef.current) return;
 
-    setLoading(true);
-    setError("");
-    setRoutes([]);
-    setSelectedRoute(null);
-
-    try {
-      const { data } = await navigationAPI.getRoute(
-        { lat: origin.lat, lng: origin.lng },
-        { lat: destination.lat, lng: destination.lng },
-        weights
-      );
-
-      // 백엔드 응답에 메타 정보 병합
-      const raw = data as unknown as {
-        shortest: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
-        balanced: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
-        safe:     { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
-      };
-
-      const enriched: RouteResult[] = [
-        { ...ROUTE_TYPES[0], coordinates: raw.shortest.path.map(p => [p.lat, p.lng] as [number,number]), distance_meters: raw.shortest.total_distance_meters, detour_index: raw.shortest.detour_index, estimated_minutes: Math.ceil(raw.shortest.total_distance_meters / 67) },
-        { ...ROUTE_TYPES[1], coordinates: raw.balanced.path.map(p => [p.lat, p.lng] as [number,number]), distance_meters: raw.balanced.total_distance_meters, detour_index: raw.balanced.detour_index, estimated_minutes: Math.ceil(raw.balanced.total_distance_meters / 67) },
-        { ...ROUTE_TYPES[2], coordinates: raw.safe.path.map(p => [p.lat, p.lng] as [number,number]),     distance_meters: raw.safe.total_distance_meters,     detour_index: raw.safe.detour_index,     estimated_minutes: Math.ceil(raw.safe.total_distance_meters / 67) },
-      ]; 
-      setRoutes(enriched);
-      setSelectedRoute(enriched[1]);// 기본: 균형 경로
-
-    } catch (err: unknown) {
-      setError(
-        (err as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error ?? "경로를 찾지 못했습니다"
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+    const id = window.setTimeout(() => {
+      void runRouteRequest({ resetVisual: false });
+    }, 480);
+    return () => window.clearTimeout(id);
+  }, [weights, origin, destination, runRouteRequest]);
 
   return (
     <div className="h-screen flex flex-col md:flex-row bg-[hsl(var(--background))]">
@@ -354,8 +383,12 @@ useEffect(() => {
 
         {/* 가중치 슬라이더 */}
         <div className="p-6 border-b border-white/5">
-          <p className="text-white/30 text-xs tracking-widest mb-4">
+          <p className="text-white/30 text-xs tracking-widest mb-1">
             회피 / 선호 강도
+          </p>
+          <p className="text-white/20 text-[10px] mb-3 leading-relaxed">
+            경로를 이미 찾은 뒤에는 슬라이더를 바꾸면 잠시 후 자동으로 다시 계산됩니다.
+            균형·안심에 반영되며, 최단은 항상 거리만 봅니다. 구간에 계단/경사 데이터가 거의 없으면 선이 비슷해 보일 수 있습니다.
           </p>
           <div className="flex flex-col gap-4">
             {WEIGHT_CONFIGS.map(({ key, label, desc, icon }) => (

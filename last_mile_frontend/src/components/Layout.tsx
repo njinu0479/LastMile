@@ -20,6 +20,7 @@ function getInitials(email?: string) {
 // 현재 경로 → 페이지 타이틀
 function getPageTitle(pathname: string) {
   if (pathname === "/admin/gateways") return "승인 대시보드";
+  if (pathname === "/admin/safety-map") return "안전 데이터 지도";
   return NAV.find((n) => n.to === pathname)?.label ?? "";
 }
 
@@ -99,6 +100,7 @@ export default function Layout() {
           ))}
 
           {user?.role === "admin" && (
+            <>
             <NavLink
               to="/admin/gateways"
               className={({ isActive }) =>
@@ -126,6 +128,34 @@ export default function Layout() {
                 </>
               )}
             </NavLink>
+            <NavLink
+              to="/admin/safety-map"
+              className={({ isActive }) =>
+                `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
+                  isActive
+                    ? "bg-[#38bdf8]/10 text-[#38bdf8]"
+                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-[#38bdf8] rounded-full shadow-[0_0_8px_#38bdf8]" />
+                  )}
+                  <span
+                    className={`text-base w-5 text-center flex-shrink-0 transition-transform duration-200 ${
+                      isActive ? "scale-110" : "group-hover:scale-105"
+                    }`}
+                  >
+                    ▣
+                  </span>
+                  <span className="tracking-wider">안전 데이터 지도</span>
+                  {isActive && <span className="ml-auto w-1 h-1 rounded-full bg-[#38bdf8]/70" />}
+                </>
+              )}
+            </NavLink>
+            </>
           )}
         </nav>
 

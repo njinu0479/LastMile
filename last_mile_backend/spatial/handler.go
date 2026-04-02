@@ -53,6 +53,7 @@ func (h *SpatialHandler) RegisterRoutes(r *gin.RouterGroup, jm *core.JWTManager)
 			admin.GET("/gateways", h.HandleListGateways)
 			admin.PATCH("/gateways/:gateway_id/status", h.HandleUpdateGatewayStatus)
 			admin.GET("/gateways/:gateway_id/events", h.HandleListGatewayEvents)
+			admin.GET("/safety-map", h.HandleAdminSafetyMap)
 		}
 	}
 }
@@ -407,8 +408,83 @@ func (h *SpatialHandler) HandleVisibilityGraph(c *gin.Context) {
 }
 
 // ============================================================
+// 9-1. GET /api/v1/spatial/safety-map  [Admin]
+// ============================================================
+
+// HandleAdminSafetyMap : DB 반영 CCTV·가로등(security_lights)·계단 간선·경사 간선·경사 샘플 (BBox JSON, Leaflet/OSM 등과 연동)
+func (h *SpatialHandler) HandleAdminSafetyMap(c *gin.Context) {
+	const (
+		defMinLat = 37.42
+		defMinLng = 126.76
+		defMaxLat = 37.70
+		defMaxLng = 127.22
+	)
+
+	minLat, err := parseQueryFloatWithDefault(c, "min_lat", defMinLat)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	minLng, err := parseQueryFloatWithDefault(c, "min_lng", defMinLng)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	maxLat, err := parseQueryFloatWithDefault(c, "max_lat", defMaxLat)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	maxLng, err := parseQueryFloatWithDefault(c, "max_lng", defMaxLng)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if minLat >= maxLat || minLng >= maxLng {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "min_lat < max_lat, min_lng < max_lng 이어야 합니다"})
+		return
+	}
+
+	const defLimit = 15000
+	const maxLimit = 50000
+	limit := defLimit
+	if v := strings.TrimSpace(c.Query("limit")); v != "" {
+		n, e := strconv.Atoi(v)
+		if e != nil || n < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "limit은 1 이상 정수"})
+			return
+		}
+		limit = n
+		if limit > maxLimit {
+			limit = maxLimit
+		}
+	}
+
+	result, err := h.service.GetAdminSafetyMap(c.Request.Context(), minLat, minLng, maxLat, maxLng, limit)
+	if err != nil {
+		log.Printf("[spatial] admin safety-map: %v", err)
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, result)
+}
+
+// ============================================================
 // 10. 공통 유틸리티
 // ============================================================
+
+func parseQueryFloatWithDefault(c *gin.Context, key string, def float64) (float64, error) {
+	v := strings.TrimSpace(c.Query(key))
+	if v == "" {
+		return def, nil
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return 0, fmt.Errorf("파라미터 %q의 값 %q이 숫자가 아닙니다", key, v)
+	}
+	return f, nil
+}
 
 // parseFloat : Gin 컨텍스트에서 float64 쿼리 파라미터 파싱
 func parseFloat(c *gin.Context, key string) (float64, error) {
