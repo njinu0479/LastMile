@@ -84,6 +84,15 @@ type SpatialServiceRepository interface {
 	GatewayRepository
 	AreaRepository
 	FetchAdminSafetyMapData(ctx context.Context, minLat, minLng, maxLat, maxLng float64, limit int) (*AdminSafetyMapResponse, error)
+
+	// ApplyGatewayGraph : approved gateway를 노드/엣지에 실제 반영(또는 비활성화)
+	ApplyGatewayGraph(ctx context.Context, gw *Gateway, active bool) error
+
+	// Admin graph edit
+	CreateGraphNode(ctx context.Context, lat, lng float64, nodeType string) (*navigation.Node, error)
+	DeactivateGraphNode(ctx context.Context, nodeID string) error
+	CreateGraphEdge(ctx context.Context, fromID, toID string) (*navigation.Edge, error)
+	DeactivateGraphEdge(ctx context.Context, edgeID string) error
 }
 
 // ============================================================
@@ -92,18 +101,18 @@ type SpatialServiceRepository interface {
 
 // Gateway : 사용자가 제보한 쪽문/출입구/지하도 등
 type Gateway struct {
-	ID         string                 `db:"id"          json:"id"`
-	Lat        float64                `db:"lat"         json:"lat"`
-	Lng        float64                `db:"lng"         json:"lng"`
-	Type       string                 `db:"type"        json:"type"`
-	Status     string                 `db:"status"      json:"status"`
-	Properties map[string]interface{} `db:"-"           json:"properties"` // JSONB라 별도 처리
-	ReportedBy string                 `db:"reported_by" json:"reported_by,omitempty"`
-	ReviewedBy string                 `db:"reviewed_by" json:"reviewed_by,omitempty"`
-	CreatedAt  time.Time              `db:"created_at"  json:"created_at"`
-	UpdatedAt  time.Time              `db:"updated_at"  json:"updated_at"`
-	DecisionReason string             `db:"-"           json:"decision_reason,omitempty"`
-	DecisionAt     *time.Time         `db:"-"           json:"decision_at,omitempty"`
+	ID             string                 `db:"id"          json:"id"`
+	Lat            float64                `db:"lat"         json:"lat"`
+	Lng            float64                `db:"lng"         json:"lng"`
+	Type           string                 `db:"type"        json:"type"`
+	Status         string                 `db:"status"      json:"status"`
+	Properties     map[string]interface{} `db:"-"           json:"properties"` // JSONB라 별도 처리
+	ReportedBy     string                 `db:"reported_by" json:"reported_by,omitempty"`
+	ReviewedBy     string                 `db:"reviewed_by" json:"reviewed_by,omitempty"`
+	CreatedAt      time.Time              `db:"created_at"  json:"created_at"`
+	UpdatedAt      time.Time              `db:"updated_at"  json:"updated_at"`
+	DecisionReason string                 `db:"-"           json:"decision_reason,omitempty"`
+	DecisionAt     *time.Time             `db:"-"           json:"decision_at,omitempty"`
 	// Name, Description 제거 (스키마에 없는 컬럼)
 }
 
@@ -138,7 +147,7 @@ type AdminSafetyMapResponse struct {
 	MinLng float64 `json:"min_lng"`
 	MaxLat float64 `json:"max_lat"`
 	MaxLng float64 `json:"max_lng"`
-	Limit  int    `json:"limit"`
+	Limit  int     `json:"limit"`
 
 	CCTV           []AdminSafetyMapCCTV        `json:"cctv"`
 	SecurityLights []AdminSafetyMapLight       `json:"security_lights"`
@@ -238,15 +247,15 @@ type NaverSearchClient struct {
 
 // NaverSearchResult : 네이버 검색 API 응답 내 단건 항목
 type NaverSearchResult struct {
-	Title    string  `json:"title"`       // 장소명 (HTML 태그 포함 가능)
-	Address  string  `json:"address"`     // 지번 주소
-	RoadAddr string  `json:"roadAddress"` // 도로명 주소
+	Title    string `json:"title"`       // 장소명 (HTML 태그 포함 가능)
+	Address  string `json:"address"`     // 지번 주소
+	RoadAddr string `json:"roadAddress"` // 도로명 주소
 	// 네이버 Local Search의 mapx/mapy는 TM128(KATECH) 좌표일 수 있어 클라이언트에서 변환이 필요하다.
-	Tm128X float64 `json:"tm128_x"` // 경도(X) 계열
-	Tm128Y float64 `json:"tm128_y"` // 위도(Y) 계열
-	Lat    float64 `json:"lat"`     // (옵션) 위도 — 클라이언트에서 재계산 권장
-	Lng    float64 `json:"lng"`     // (옵션) 경도 — 클라이언트에서 재계산 권장
-	Category string  `json:"category"`    // 업종 카테고리
+	Tm128X   float64 `json:"tm128_x"`  // 경도(X) 계열
+	Tm128Y   float64 `json:"tm128_y"`  // 위도(Y) 계열
+	Lat      float64 `json:"lat"`      // (옵션) 위도 — 클라이언트에서 재계산 권장
+	Lng      float64 `json:"lng"`      // (옵션) 경도 — 클라이언트에서 재계산 권장
+	Category string  `json:"category"` // 업종 카테고리
 }
 
 // naverAPIResponse : 네이버 Local Search API 원본 응답
@@ -305,7 +314,7 @@ func (c *NaverSearchClient) Search(ctx context.Context, query string) ([]NaverSe
 
 	// 쿼리 파라미터 안전하게 조립 (문자열 직접 연결 금지)
 	params := url.Values{}
-	params.Set("query", query)    // url.Values.Set이 내부적으로 인코딩 처리
+	params.Set("query", query) // url.Values.Set이 내부적으로 인코딩 처리
 	// 상위 N개만 받으면 정답 후보(역/행정구역)가 잘릴 수 있음.
 	// 충분히 많이 받아서 서버에서 재랭킹 후 5개만 내려준다.
 	params.Set("display", "30")
@@ -641,6 +650,33 @@ type GatewayStatusUpdateRequest struct {
 	Reason string `json:"reason"` // 거부 사유 (선택)
 }
 
+// Admin: Graph edit requests
+type GraphNodeCreateRequest struct {
+	Lat  float64 `json:"lat"`
+	Lng  float64 `json:"lng"`
+	Type string  `json:"type"` // default: gateway
+}
+
+type GraphEdgeCreateRequest struct {
+	FromID string `json:"from_id"`
+	ToID   string `json:"to_id"`
+}
+
+type GraphNodeResponse struct {
+	ID   string  `json:"id"`
+	Lat  float64 `json:"lat"`
+	Lng  float64 `json:"lng"`
+	Type string  `json:"type"`
+}
+
+type GraphEdgeResponse struct {
+	ID             string                 `json:"id"`
+	FromID         string                 `json:"from_id"`
+	ToID           string                 `json:"to_id"`
+	DistanceMeters float64                `json:"distance_meters"`
+	Features       navigation.EdgeFeatures `json:"features"`
+}
+
 // UpdateGatewayStatus : 관리자 권한으로 제보 상태 변경
 //
 // 허용 전이:
@@ -685,7 +721,63 @@ func (s *SpatialService) UpdateGatewayStatus(
 		log.Printf("[spatial] gateway_events 기록 실패 (%s) | gateway_id=%s | err=%v", req.Status, gatewayID, err)
 	}
 
+	// 실제 그래프 반영:
+	// - pending → approved : 노드/엣지를 생성/활성화하여 navigation/route에 포함
+	// - approved → rejected: 생성했던 노드/엣지를 비활성화하여 경로 탐색에서 제외
+	if req.Status == "approved" {
+		if err := s.repo.ApplyGatewayGraph(ctx, existing, true); err != nil {
+			return fmt.Errorf("게이트웨이 그래프 반영 실패: %w", err)
+		}
+	} else if req.Status == "rejected" && existing.Status == "approved" {
+		if err := s.repo.ApplyGatewayGraph(ctx, existing, false); err != nil {
+			return fmt.Errorf("게이트웨이 그래프 비활성화 실패: %w", err)
+		}
+	}
+
 	return nil
+}
+
+// ============================================================
+// Admin: Graph edit service
+// ============================================================
+
+func (s *SpatialService) CreateGraphNode(ctx context.Context, req GraphNodeCreateRequest) (*GraphNodeResponse, error) {
+	if err := validateCoordinate(req.Lat, req.Lng); err != nil {
+		return nil, err
+	}
+	t := strings.TrimSpace(req.Type)
+	if t == "" {
+		t = "gateway"
+	}
+	node, err := s.repo.CreateGraphNode(ctx, req.Lat, req.Lng, t)
+	if err != nil {
+		return nil, fmt.Errorf("노드 생성 실패: %w", err)
+	}
+	return &GraphNodeResponse{ID: node.ID, Lat: node.Lat, Lng: node.Lng, Type: node.Type}, nil
+}
+
+func (s *SpatialService) DeleteGraphNode(ctx context.Context, nodeID string) error {
+	return s.repo.DeactivateGraphNode(ctx, nodeID)
+}
+
+func (s *SpatialService) CreateGraphEdge(ctx context.Context, req GraphEdgeCreateRequest) (*GraphEdgeResponse, error) {
+	if strings.TrimSpace(req.FromID) == "" || strings.TrimSpace(req.ToID) == "" {
+		return nil, errors.New("from_id/to_id가 필요합니다")
+	}
+	if req.FromID == req.ToID {
+		return nil, errors.New("from_id와 to_id는 달라야 합니다")
+	}
+	edge, err := s.repo.CreateGraphEdge(ctx, req.FromID, req.ToID)
+	if err != nil {
+		return nil, fmt.Errorf("엣지 생성 실패: %w", err)
+	}
+	return &GraphEdgeResponse{
+		ID: edge.ID, FromID: edge.FromID, ToID: edge.ToID, DistanceMeters: edge.Distance, Features: edge.Features,
+	}, nil
+}
+
+func (s *SpatialService) DeleteGraphEdge(ctx context.Context, edgeID string) error {
+	return s.repo.DeactivateGraphEdge(ctx, edgeID)
 }
 
 // ListGatewayEvents : 게이트웨이 이벤트 타임라인 조회 (관리자용)
@@ -809,13 +901,12 @@ func (s *SpatialService) SearchPlace(
 			score := 0
 			pos := noPos
 
-		// 1) 장소명(title) 매칭을 최우선 (정확일치/접두어 > 포함)
+			// 1) 장소명(title) 매칭을 최우선 (정확일치/접두어 > 포함)
 			if title != "" {
-			if title == normQ {
-				score = 5
-				pos = 0
-			} else
-				if strings.HasPrefix(title, normQ) {
+				if title == normQ {
+					score = 5
+					pos = 0
+				} else if strings.HasPrefix(title, normQ) {
 					score = 4
 					pos = 0
 				} else if p := strings.Index(title, normQ); p >= 0 {

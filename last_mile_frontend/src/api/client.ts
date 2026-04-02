@@ -307,4 +307,63 @@ export const spatialAPI = {
       }[];
       slope_sample_points: { lat: number; lng: number; slope_deg: number }[];
     }>("/spatial/safety-map", { params }),
+
+  // 관리자/디버그: DB에 반영된 실제(=활성) 노드/엣지를 BBox로 로드해서 표시
+  getGraphContext: (params: {
+    min_lat: number;
+    min_lng: number;
+    max_lat: number;
+    max_lng: number;
+  }) =>
+    api.get<{
+      node_count: number;
+      edge_count: number;
+      bbox: {
+        min_lat: number;
+        min_lng: number;
+        max_lat: number;
+        max_lng: number;
+      };
+      nodes: { id: string; lat: number; lng: number; type: string }[];
+      edges: {
+        id: string;
+        from_id: string;
+        to_id: string;
+        distance_meters: number;
+        features: {
+          HasStair?: boolean;
+          SlopeGrade?: number;
+          LightDensity?: number;
+          CCTVDensity?: number;
+          IsMainRoad?: boolean;
+          IsInPark?: boolean;
+        };
+      }[];
+    }>("/spatial/graph-context", { params }),
+
+  // 관리자: 반영 그래프 편집 (노드/엣지 생성/삭제)
+  createGraphNode: (data: { lat: number; lng: number; type?: string }) =>
+    api.post<{ id: string; lat: number; lng: number; type: string }>("/spatial/graph/nodes", data),
+
+  deleteGraphNode: (nodeId: string) =>
+    api.delete<{ node_id: string; status: string }>(`/spatial/graph/nodes/${nodeId}`),
+
+  createGraphEdge: (data: { from_id: string; to_id: string }) =>
+    api.post<{
+      id: string;
+      from_id: string;
+      to_id: string;
+      distance_meters: number;
+      features: {
+        HasStair?: boolean;
+        SlopeGrade?: number;
+        LightDensity?: number;
+        CCTVDensity?: number;
+        IsMainRoad?: boolean;
+        IsInPark?: boolean;
+      };
+    }>("/spatial/graph/edges", data),
+
+  deleteGraphEdge: (edgeId: string) =>
+    api.delete<{ edge_id: string; status: string }>(`/spatial/graph/edges/${edgeId}`),
 };

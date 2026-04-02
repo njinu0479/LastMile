@@ -56,8 +56,73 @@ func (h *SpatialHandler) RegisterRoutes(r *gin.RouterGroup, jm *core.JWTManager)
 			admin.PATCH("/gateways/:gateway_id/status", h.HandleUpdateGatewayStatus)
 			admin.GET("/gateways/:gateway_id/events", h.HandleListGatewayEvents)
 			admin.GET("/safety-map", h.HandleAdminSafetyMap)
+
+			// 그래프 편집(관리자): 노드/엣지 생성 및 비활성화(삭제)
+			admin.POST("/graph/nodes", h.HandleCreateGraphNode)
+			admin.DELETE("/graph/nodes/:node_id", h.HandleDeleteGraphNode)
+			admin.POST("/graph/edges", h.HandleCreateGraphEdge)
+			admin.DELETE("/graph/edges/:edge_id", h.HandleDeleteGraphEdge)
 		}
 	}
+}
+
+// ============================================================
+// Admin: Graph edit endpoints
+// ============================================================
+
+func (h *SpatialHandler) HandleCreateGraphNode(c *gin.Context) {
+	var req GraphNodeCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "요청 형식 오류: " + err.Error()})
+		return
+	}
+
+	node, err := h.service.CreateGraphNode(c.Request.Context(), req)
+	if err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, node)
+}
+
+func (h *SpatialHandler) HandleDeleteGraphNode(c *gin.Context) {
+	id := c.Param("node_id")
+	if strings.TrimSpace(id) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "node_id가 필요합니다"})
+		return
+	}
+	if err := h.service.DeleteGraphNode(c.Request.Context(), id); err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"node_id": id, "status": "deleted"})
+}
+
+func (h *SpatialHandler) HandleCreateGraphEdge(c *gin.Context) {
+	var req GraphEdgeCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "요청 형식 오류: " + err.Error()})
+		return
+	}
+	edge, err := h.service.CreateGraphEdge(c.Request.Context(), req)
+	if err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, edge)
+}
+
+func (h *SpatialHandler) HandleDeleteGraphEdge(c *gin.Context) {
+	id := c.Param("edge_id")
+	if strings.TrimSpace(id) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "edge_id가 필요합니다"})
+		return
+	}
+	if err := h.service.DeleteGraphEdge(c.Request.Context(), id); err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"edge_id": id, "status": "deleted"})
 }
 
 // ============================================================

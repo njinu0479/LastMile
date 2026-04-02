@@ -18,6 +18,7 @@ import RoutePage from "./pages/RoutePage";
 import GatewayPage from "./pages/GatewayPage";
 import AdminGatewaysPage from "./pages/AdminGatewaysPage";
 import AdminSafetyMapPage from "./pages/AdminSafetyMapPage";
+import AdminGraphMapPage from "./pages/AdminGraphMapPage";
 import ProfilePage from "./pages/ProfilePage";
 import Layout from "./components/Layout";
 
@@ -158,6 +159,7 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/admin/gateways" element={<AdminGatewaysPage />} />
               <Route path="/admin/safety-map" element={<AdminSafetyMapPage />} />
+              <Route path="/admin/graph-map" element={<AdminGraphMapPage />} />
             </Route>
           </Route>
 

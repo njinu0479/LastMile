@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"strings"
 	"time"
 
@@ -67,6 +68,273 @@ type PostgresRepository struct {
 //	navService := navigation.NewNavigationService(repo)
 func NewPostgresRepository(db *sqlx.DB) *PostgresRepository {
 	return &PostgresRepository{db: db}
+}
+
+// ============================================================
+// 2-1. 게이트웨이 승인 → 그래프 반영
+// ============================================================
+
+// ApplyGatewayGraph : approved gateway를 nodes/edges 테이블에 반영(또는 비활성화)한다.
+//
+// 단순 정책:
+// - gateway.properties.path_coords(2점 이상)가 있으면:
+//   - 시작/끝에 gateway 노드 2개(gw_<uuid>_a, gw_<uuid>_b) 생성
+//   - 각 끝점을 최근접 도로 노드에 link edge로 연결
+//   - 두 gateway 노드를 shortcut edge로 연결(거리=polyline 길이 합)
+// - path_coords가 없으면:
+//   - 대표점에 gateway 노드 1개(gw_<uuid>_p) + 최근접 도로 노드에 link edge
+func (r *PostgresRepository) ApplyGatewayGraph(ctx context.Context, gw *Gateway, active bool) error {
+	if gw == nil || strings.TrimSpace(gw.ID) == "" {
+		return errors.New("gateway가 비어있습니다")
+	}
+
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("tx 시작 실패: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	prefix := fmt.Sprintf("gw_%s", gw.ID)
+
+	if !active {
+		// soft delete: 노드/엣지 비활성화
+		if _, err = tx.ExecContext(ctx, `UPDATE edges SET is_active = FALSE WHERE id LIKE $1`, prefix+"%"); err != nil {
+			return fmt.Errorf("edges 비활성화 실패: %w", err)
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE nodes SET is_active = FALSE WHERE id LIKE $1`, prefix+"%"); err != nil {
+			return fmt.Errorf("nodes 비활성화 실패: %w", err)
+		}
+		if err = tx.Commit(); err != nil {
+			return fmt.Errorf("tx 커밋 실패: %w", err)
+		}
+		return nil
+	}
+
+	// parse path_coords
+	type coord struct{ Lat, Lng float64 }
+	var coords []coord
+	if gw.Properties != nil {
+		if raw, ok := gw.Properties["path_coords"]; ok {
+			if arr, ok := raw.([]interface{}); ok {
+				for _, it := range arr {
+					m, ok := it.(map[string]interface{})
+					if !ok {
+						continue
+					}
+					latV, latOK := m["lat"].(float64)
+					lngV, lngOK := m["lng"].(float64)
+					if latOK && lngOK {
+						coords = append(coords, coord{Lat: latV, Lng: lngV})
+					}
+				}
+			}
+		}
+	}
+	if len(coords) == 0 {
+		coords = append(coords, coord{Lat: gw.Lat, Lng: gw.Lng})
+	}
+
+	upsertNode := func(id string, lat, lng float64) error {
+		_, e := tx.ExecContext(ctx, `
+			INSERT INTO nodes (id, lat, lng, type, is_active)
+			VALUES ($1, $2, $3, 'gateway', TRUE)
+			ON CONFLICT (id) DO UPDATE
+			  SET lat = EXCLUDED.lat, lng = EXCLUDED.lng, type = 'gateway', is_active = TRUE
+		`, id, lat, lng)
+		return e
+	}
+
+	upsertEdge := func(id, fromID, toID string, dist float64) error {
+		_, e := tx.ExecContext(ctx, `
+			INSERT INTO edges (
+				id, from_node_id, to_node_id, distance_meters,
+				has_stair, slope_grade, light_density, cctv_density, is_main_road, is_in_park, is_active
+			) VALUES (
+				$1, $2, $3, $4,
+				FALSE, 0.0, 0.5, 0.5, FALSE, FALSE, TRUE
+			)
+			ON CONFLICT (id) DO UPDATE
+			  SET from_node_id = EXCLUDED.from_node_id,
+			      to_node_id = EXCLUDED.to_node_id,
+			      distance_meters = EXCLUDED.distance_meters,
+			      is_active = TRUE
+		`, id, fromID, toID, dist)
+		return e
+	}
+
+	haversine := func(aLat, aLng, bLat, bLng float64) float64 {
+		const R = 6_371_000.0
+		dLat := (bLat - aLat) * math.Pi / 180.0
+		dLng := (bLng - aLng) * math.Pi / 180.0
+		lat1 := aLat * math.Pi / 180.0
+		lat2 := bLat * math.Pi / 180.0
+		sinDLat := math.Sin(dLat / 2)
+		sinDLng := math.Sin(dLng / 2)
+		h := sinDLat*sinDLat + math.Cos(lat1)*math.Cos(lat2)*sinDLng*sinDLng
+		return 2 * R * math.Atan2(math.Sqrt(h), math.Sqrt(1-h))
+	}
+
+	nearestNode := func(lat, lng float64) (string, float64, float64, error) {
+		id, e := r.FindNearestNodeID(ctx, lat, lng, nil)
+		if e != nil {
+			return "", 0, 0, e
+		}
+		var nLat, nLng float64
+		if e2 := tx.QueryRowxContext(ctx, `SELECT lat, lng FROM nodes WHERE id = $1 AND is_active=TRUE`, id).Scan(&nLat, &nLng); e2 != nil {
+			return "", 0, 0, e2
+		}
+		return id, nLat, nLng, nil
+	}
+
+	if len(coords) == 1 {
+		p := coords[0]
+		gwNodeID := prefix + "_p"
+		if err = upsertNode(gwNodeID, p.Lat, p.Lng); err != nil {
+			return fmt.Errorf("gateway node upsert 실패: %w", err)
+		}
+		nearID, nLat, nLng, e := nearestNode(p.Lat, p.Lng)
+		if e != nil {
+			return fmt.Errorf("최근접 노드 탐색 실패: %w", e)
+		}
+		if err = upsertEdge(prefix+"_link", nearID, gwNodeID, haversine(p.Lat, p.Lng, nLat, nLng)); err != nil {
+			return fmt.Errorf("link edge upsert 실패: %w", err)
+		}
+	} else {
+		a := coords[0]
+		b := coords[len(coords)-1]
+		aID := prefix + "_a"
+		bID := prefix + "_b"
+		if err = upsertNode(aID, a.Lat, a.Lng); err != nil {
+			return fmt.Errorf("gateway node A upsert 실패: %w", err)
+		}
+		if err = upsertNode(bID, b.Lat, b.Lng); err != nil {
+			return fmt.Errorf("gateway node B upsert 실패: %w", err)
+		}
+		nearA, aLat, aLng, e := nearestNode(a.Lat, a.Lng)
+		if e != nil {
+			return fmt.Errorf("최근접 노드 탐색 실패(A): %w", e)
+		}
+		nearB, bLat, bLng, e := nearestNode(b.Lat, b.Lng)
+		if e != nil {
+			return fmt.Errorf("최근접 노드 탐색 실패(B): %w", e)
+		}
+		if err = upsertEdge(prefix+"_link_a", nearA, aID, haversine(a.Lat, a.Lng, aLat, aLng)); err != nil {
+			return fmt.Errorf("link edge upsert 실패(A): %w", err)
+		}
+		if err = upsertEdge(prefix+"_link_b", bID, nearB, haversine(b.Lat, b.Lng, bLat, bLng)); err != nil {
+			return fmt.Errorf("link edge upsert 실패(B): %w", err)
+		}
+		shortcutDist := 0.0
+		for i := 0; i < len(coords)-1; i++ {
+			shortcutDist += haversine(coords[i].Lat, coords[i].Lng, coords[i+1].Lat, coords[i+1].Lng)
+		}
+		if err = upsertEdge(prefix+"_shortcut", aID, bID, shortcutDist); err != nil {
+			return fmt.Errorf("shortcut edge upsert 실패: %w", err)
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("tx 커밋 실패: %w", err)
+	}
+	return nil
+}
+
+// ============================================================
+// 2-2. Admin graph edit (노드/엣지 생성/삭제)
+// ============================================================
+
+func (r *PostgresRepository) CreateGraphNode(ctx context.Context, lat, lng float64, nodeType string) (*navigation.Node, error) {
+	if strings.TrimSpace(nodeType) == "" {
+		nodeType = "gateway"
+	}
+	var id string
+	if err := r.db.QueryRowxContext(ctx, `SELECT 'admin_' || gen_random_uuid()::text`).Scan(&id); err != nil {
+		return nil, fmt.Errorf("node id 생성 실패: %w", err)
+	}
+	_, err := r.db.ExecContext(ctx, `INSERT INTO nodes (id, lat, lng, type, is_active) VALUES ($1,$2,$3,$4,TRUE)`, id, lat, lng, nodeType)
+	if err != nil {
+		return nil, fmt.Errorf("node insert 실패: %w", err)
+	}
+	return &navigation.Node{ID: id, Lat: lat, Lng: lng, Type: nodeType}, nil
+}
+
+func (r *PostgresRepository) DeactivateGraphNode(ctx context.Context, nodeID string) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("tx 시작 실패: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	if _, err = tx.ExecContext(ctx, `UPDATE nodes SET is_active=FALSE WHERE id=$1`, nodeID); err != nil {
+		return fmt.Errorf("node 비활성화 실패: %w", err)
+	}
+	// 연결된 엣지도 함께 비활성화 (dangling 방지)
+	if _, err = tx.ExecContext(ctx, `UPDATE edges SET is_active=FALSE WHERE from_node_id=$1 OR to_node_id=$1`, nodeID); err != nil {
+		return fmt.Errorf("connected edges 비활성화 실패: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("tx 커밋 실패: %w", err)
+	}
+	return nil
+}
+
+func (r *PostgresRepository) CreateGraphEdge(ctx context.Context, fromID, toID string) (*navigation.Edge, error) {
+	var id string
+	if err := r.db.QueryRowxContext(ctx, `SELECT 'admin_edge_' || gen_random_uuid()::text`).Scan(&id); err != nil {
+		return nil, fmt.Errorf("edge id 생성 실패: %w", err)
+	}
+	var aLat, aLng, bLat, bLng float64
+	if err := r.db.QueryRowxContext(ctx, `SELECT lat,lng FROM nodes WHERE id=$1 AND is_active=TRUE`, fromID).Scan(&aLat, &aLng); err != nil {
+		return nil, fmt.Errorf("from node 조회 실패: %w", err)
+	}
+	if err := r.db.QueryRowxContext(ctx, `SELECT lat,lng FROM nodes WHERE id=$1 AND is_active=TRUE`, toID).Scan(&bLat, &bLng); err != nil {
+		return nil, fmt.Errorf("to node 조회 실패: %w", err)
+	}
+	dist := func(aLat, aLng, bLat, bLng float64) float64 {
+		const R = 6_371_000.0
+		dLat := (bLat - aLat) * math.Pi / 180.0
+		dLng := (bLng - aLng) * math.Pi / 180.0
+		lat1 := aLat * math.Pi / 180.0
+		lat2 := bLat * math.Pi / 180.0
+		sinDLat := math.Sin(dLat / 2)
+		sinDLng := math.Sin(dLng / 2)
+		h := sinDLat*sinDLat + math.Cos(lat1)*math.Cos(lat2)*sinDLng*sinDLng
+		return 2 * R * math.Atan2(math.Sqrt(h), math.Sqrt(1-h))
+	}(aLat, aLng, bLat, bLng)
+
+	features := navigation.EdgeFeatures{
+		HasStair:     false,
+		SlopeGrade:   0,
+		LightDensity: 0.5,
+		CCTVDensity:  0.5,
+		IsMainRoad:   false,
+		IsInPark:     false,
+	}
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO edges (
+			id, from_node_id, to_node_id, distance_meters,
+			has_stair, slope_grade, light_density, cctv_density, is_main_road, is_in_park, is_active
+		) VALUES ($1,$2,$3,$4,FALSE,0.0,0.5,0.5,FALSE,FALSE,TRUE)
+	`, id, fromID, toID, dist)
+	if err != nil {
+		return nil, fmt.Errorf("edge insert 실패: %w", err)
+	}
+	return &navigation.Edge{ID: id, FromID: fromID, ToID: toID, Distance: dist, Features: features}, nil
+}
+
+func (r *PostgresRepository) DeactivateGraphEdge(ctx context.Context, edgeID string) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE edges SET is_active=FALSE WHERE id=$1`, edgeID)
+	if err != nil {
+		return fmt.Errorf("edge 비활성화 실패: %w", err)
+	}
+	return nil
 }
 
 // ============================================================
@@ -718,16 +986,16 @@ func (r *PostgresRepository) GetAreaGeometry(ctx context.Context, areaID string)
 }
 
 type gatewayRow struct {
-	ID         string         `db:"id"`
-	Lat        float64        `db:"lat"`
-	Lng        float64        `db:"lng"`
-	Type       string         `db:"type"`
-	Status     string         `db:"status"`
-	Properties []byte         `db:"properties"`
-	ReportedBy sql.NullString `db:"reported_by"`
-	ReviewedBy sql.NullString `db:"reviewed_by"`
-	CreatedAt  time.Time      `db:"created_at"`
-	UpdatedAt  time.Time      `db:"updated_at"`
+	ID             string         `db:"id"`
+	Lat            float64        `db:"lat"`
+	Lng            float64        `db:"lng"`
+	Type           string         `db:"type"`
+	Status         string         `db:"status"`
+	Properties     []byte         `db:"properties"`
+	ReportedBy     sql.NullString `db:"reported_by"`
+	ReviewedBy     sql.NullString `db:"reviewed_by"`
+	CreatedAt      time.Time      `db:"created_at"`
+	UpdatedAt      time.Time      `db:"updated_at"`
 	DecisionReason sql.NullString `db:"decision_reason"`
 	DecisionAt     sql.NullTime   `db:"decision_at"`
 }

@@ -261,10 +261,36 @@ useEffect(() => {
       polylinesRef.current.push(outerPolyline, innerPolyline);
     });
 
-    // 선택된 경로로 지도 중심 이동
-    if (selectedRoute?.coordinates.length) {
-      const [lat, lng] = selectedRoute.coordinates[0];
-      naverMapRef.current.setCenter(new window.naver.maps.LatLng(lat, lng));
+    // 선택된 경로(및 출발/도착지)가 한 눈에 보이도록 bounds에 맞춰 가운데 배치
+    const map = naverMapRef.current;
+    const coordsForBounds =
+      selectedRoute?.coordinates?.length ? selectedRoute.coordinates : routes[0]?.coordinates;
+    if (map && coordsForBounds && coordsForBounds.length) {
+      const bounds = new window.naver.maps.LatLngBounds(
+        new window.naver.maps.LatLng(coordsForBounds[0]![0], coordsForBounds[0]![1]),
+        new window.naver.maps.LatLng(coordsForBounds[0]![0], coordsForBounds[0]![1])
+      );
+
+      for (const [lat, lng] of coordsForBounds) {
+        bounds.extend(new window.naver.maps.LatLng(lat, lng));
+      }
+      if (origin) bounds.extend(new window.naver.maps.LatLng(origin.lat, origin.lng));
+      if (destination) bounds.extend(new window.naver.maps.LatLng(destination.lat, destination.lng));
+
+      // Naver Maps는 버전에 따라 fitBounds의 padding 시그니처가 다를 수 있어
+      // 가장 안전한 순서로 시도하고, 실패하면 panToBounds로 폴백한다.
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (map as any).fitBounds(bounds, { top: 64, right: 64, bottom: 64, left: 64 });
+      } catch {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (map as any).fitBounds(bounds);
+        } catch {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (map as any).panToBounds(bounds);
+        }
+      }
     }
   }, [routes, selectedRoute]);
 
