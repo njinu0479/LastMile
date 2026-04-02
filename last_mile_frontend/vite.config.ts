@@ -7,4 +7,8 @@ export default defineConfig({
     react(),
     tailwindcss(),  // ← 추가
   ],
+  server: {
+    // 외부 도메인으로 dev 서버 접근 시 차단 방지
+    allowedHosts: ['lastmilefe.njinu.kr'],
+  },
 })
