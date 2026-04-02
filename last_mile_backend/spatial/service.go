@@ -37,6 +37,9 @@ type GatewayRepository interface {
 	// CreateGateway : 새 제보 저장 (status = pending)
 	CreateGateway(ctx context.Context, gw *Gateway) (*Gateway, error)
 
+	// CountPendingGatewaysByReporter : 사용자(제보자) 당 pending(대기) 제보 개수
+	CountPendingGatewaysByReporter(ctx context.Context, reporterID string) (int, error)
+
 	// UpdateGatewayStatus : 관리자 승인/거부 상태 변경
 	UpdateGatewayStatus(ctx context.Context, id, status string, reviewerID string) error
 
@@ -48,10 +51,24 @@ type GatewayRepository interface {
 	// ListGateways : 상태별/전체 제보 목록 (관리자용)
 	ListGateways(ctx context.Context, status string) ([]*Gateway, error)
 
+	// ListGatewaysByReporter : 사용자(제보자) 본인 제보 목록 (기록/이력용)
+	ListGatewaysByReporter(ctx context.Context, reporterID string, status string) ([]*Gateway, error)
+
 	// AddGatewayEvent : 게이트웨이 이벤트 로그 추가
 	AddGatewayEvent(ctx context.Context, gatewayID, eventType, actorID, reason string) error
 	// ListGatewayEvents : 게이트웨이 이벤트 로그 조회
 	ListGatewayEvents(ctx context.Context, gatewayID string) ([]*GatewayEvent, error)
+}
+
+// HTTPStatusError : handler에서 HTTP 상태코드를 정확히 내려주기 위한 에러 타입
+type HTTPStatusError struct {
+	Status  int
+	Message string
+}
+
+func (e *HTTPStatusError) Error() string { return e.Message }
+func (e *HTTPStatusError) StatusCode() int {
+	return e.Status
 }
 
 // AreaRepository : 공원/광장 공간 데이터 계약
@@ -544,6 +561,19 @@ func (s *SpatialService) CreateGateway(
 		ReportedBy: reporterID,
 	}
 
+	// 사용자(제보자) 당 “승인/반려 전(pending)” 제보 최대 5개 제한
+	const pendingLimit = 5
+	pendingCnt, err := s.repo.CountPendingGatewaysByReporter(ctx, reporterID)
+	if err != nil {
+		return nil, fmt.Errorf("대기 중 제보 수 조회 실패: %w", err)
+	}
+	if pendingCnt >= pendingLimit {
+		return nil, &HTTPStatusError{
+			Status:  http.StatusTooManyRequests,
+			Message: fmt.Sprintf("대기 중 제보가 최대치(%d)입니다. 승인/반려 후에 다시 제보해주세요.", pendingLimit),
+		}
+	}
+
 	created, err := s.repo.CreateGateway(ctx, gw)
 	if err != nil {
 		return nil, fmt.Errorf("게이트웨이 저장 실패: %w", err)
@@ -691,6 +721,42 @@ func (s *SpatialService) ListGateways(ctx context.Context, status string) ([]*Ga
 	gws, err := s.repo.ListGateways(ctx, status)
 	if err != nil {
 		return nil, fmt.Errorf("게이트웨이 목록 조회 실패: %w", err)
+	}
+	return gws, nil
+}
+
+// GetMyPendingGatewaysCount : 로그인 사용자 본인의 pending(대기) 제보 수 조회
+func (s *SpatialService) GetMyPendingGatewaysCount(ctx context.Context, reporterID string) (int, error) {
+	if reporterID == "" {
+		return 0, errors.New("reporterID가 비어있습니다")
+	}
+	cnt, err := s.repo.CountPendingGatewaysByReporter(ctx, reporterID)
+	if err != nil {
+		return 0, fmt.Errorf("대기 중 제보 수 조회 실패: %w", err)
+	}
+	return cnt, nil
+}
+
+// ListMyGateways : 로그인 사용자 본인의 제보 목록 조회 (all/pending/approved/rejected)
+func (s *SpatialService) ListMyGateways(ctx context.Context, reporterID string, status string) ([]*Gateway, error) {
+	if reporterID == "" {
+		return nil, errors.New("reporterID가 비어있습니다")
+	}
+
+	// status: ""(all) | pending | approved | rejected
+	if status == "all" {
+		status = ""
+	}
+	if status != "" {
+		allowed := map[string]bool{"pending": true, "approved": true, "rejected": true}
+		if !allowed[status] {
+			return nil, fmt.Errorf("허용되지 않는 status: %q", status)
+		}
+	}
+
+	gws, err := s.repo.ListGatewaysByReporter(ctx, reporterID, status)
+	if err != nil {
+		return nil, fmt.Errorf("내 제보 목록 조회 실패: %w", err)
 	}
 	return gws, nil
 }

@@ -550,6 +550,21 @@ func (r *PostgresRepository) CreateGateway(ctx context.Context, gw *Gateway) (*G
 	return gw, nil
 }
 
+// CountPendingGatewaysByReporter : 사용자(제보자) 본인의 pending(대기) 제보 개수 조회
+func (r *PostgresRepository) CountPendingGatewaysByReporter(ctx context.Context, reporterID string) (int, error) {
+	const query = `
+		SELECT COUNT(*)
+		FROM gateways
+		WHERE reported_by = $1
+		  AND status = 'pending'
+	`
+	var cnt int
+	if err := r.db.GetContext(ctx, &cnt, query, reporterID); err != nil {
+		return 0, fmt.Errorf("pending count 조회 실패: %w", err)
+	}
+	return cnt, nil
+}
+
 // UpdateGatewayStatus : 게이트웨이 상태를 업데이트합니다.
 // (ID, 새로운 상태, 처리 사유/비고 총 3개의 string 인자를 받습니다.)
 func (r *PostgresRepository) UpdateGatewayStatus(ctx context.Context, id string, status string, reviewerID string) error {
@@ -571,6 +586,44 @@ func (r *PostgresRepository) UpdateGatewayStatus(ctx context.Context, id string,
 	}
 
 	return nil
+}
+
+// ListGatewaysByReporter : 사용자(제보자) 본인의 제보 목록 조회 (status: "", "pending", "approved", "rejected")
+func (r *PostgresRepository) ListGatewaysByReporter(ctx context.Context, reporterID string, status string) ([]*Gateway, error) {
+	const query = `
+		SELECT
+		  g.id, g.lat, g.lng, g.type, g.status, g.properties, g.reported_by, g.reviewed_by, g.created_at, g.updated_at,
+		  ev.reason as decision_reason,
+		  ev.created_at as decision_at
+		FROM gateways g
+		LEFT JOIN LATERAL (
+		  SELECT reason, created_at
+		  FROM gateway_events
+		  WHERE gateway_id = g.id
+		    AND event_type IN ('approved','rejected')
+		  ORDER BY created_at DESC
+		  LIMIT 1
+		) ev ON TRUE
+		WHERE g.reported_by = $1
+		  AND ($2 = '' OR g.status = $2)
+		ORDER BY g.created_at DESC
+		LIMIT 200
+	`
+
+	var rows []gatewayRow
+	if err := r.db.SelectContext(ctx, &rows, query, reporterID, status); err != nil {
+		return nil, fmt.Errorf("내 제보 목록 조회 실패: %w", err)
+	}
+
+	out := make([]*Gateway, 0, len(rows))
+	for _, row := range rows {
+		gw, err := decodeGatewayRow(row)
+		if err != nil {
+			return nil, fmt.Errorf("내 제보 파싱 실패: %w", err)
+		}
+		out = append(out, gw)
+	}
+	return out, nil
 }
 
 // AddGatewayEvent : 게이트웨이 이벤트 로그 추가

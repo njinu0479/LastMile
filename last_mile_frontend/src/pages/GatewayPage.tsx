@@ -3,7 +3,7 @@
 //
 // 지도 클릭으로 여러 점(꺾임) 경로를 찍어 제보한다.
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { spatialAPI } from "../api/client";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -30,6 +30,47 @@ export default function GatewayPage() {
   const [remark, setRemark] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // 내 제보 기록/제한 정보
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const [myGateways, setMyGateways] = useState<
+    {
+      id: string;
+      lat: number;
+      lng: number;
+      type: string;
+      status: "pending" | "approved" | "rejected" | string;
+      properties?: Record<string, unknown>;
+      created_at?: string;
+      updated_at?: string;
+      decision_reason?: string;
+      decision_at?: string;
+    }[]
+  >([]);
+  const [metaLoading, setMetaLoading] = useState(false);
+  const [metaError, setMetaError] = useState<string>("");
+
+  const refreshMyMeta = async () => {
+    setMetaError("");
+    try {
+      setMetaLoading(true);
+      const [pc, gwRes] = await Promise.all([
+        spatialAPI.getMyPendingGatewaysCount(),
+        spatialAPI.getMyGateways("all"),
+      ]);
+
+      setPendingCount(pc.data.pending_count ?? 0);
+      setMyGateways(gwRes.data.gateways ?? []);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "내 제보 정보를 불러오지 못했습니다";
+      setMetaError(msg);
+      setPendingCount(null);
+    } finally {
+      setMetaLoading(false);
+    }
+  };
 
 // ── 네이버 지도 초기화 ────────────────────────────────────────
 useEffect(() => {
@@ -66,6 +107,15 @@ useEffect(() => {
     return () => clearInterval(interval);
   }
 }, []);
+
+  // 내 제보 기록/제한 정보 초기 로딩 + 주기 갱신(승인/반려 반영)
+  useEffect(() => {
+    void refreshMyMeta();
+    const t = window.setInterval(() => {
+      void refreshMyMeta();
+    }, 15_000);
+    return () => window.clearInterval(t);
+  }, []);
 
 // polyline 갱신 (점 추가/삭제/초기화 반영)
 useEffect(() => {
@@ -123,12 +173,33 @@ useEffect(() => {
     strokeWeight: 4,
     strokeOpacity: 0.9,
   });
+
+  // 전체 경로가 화면에 보이도록 bounds를 사용해 중앙/줌을 자동 조정한다.
+  // (Admin 페이지에서 동일한 방식으로 사용 중)
+  const bounds = new window.naver.maps.LatLngBounds(path[0]!, path[0]!);
+  path.forEach((pt) => bounds.extend(pt));
+  if (typeof (map as unknown as { fitBounds?: Function }).fitBounds === "function") {
+    map.fitBounds(bounds, { top: 130, right: 130, bottom: 130, left: 130 });
+  } else {
+    // fitBounds가 없으면 대체로 첫/마지막의 중간점으로 center만 조정한다.
+    const first = path[0]!;
+    const last = path[path.length - 1]!;
+    const center = new window.naver.maps.LatLng((first.lat() + last.lat()) / 2, (first.lng() + last.lng()) / 2);
+    map.setCenter(center);
+  }
 }, [pathPoints]);
 
   // ── 일반 유저: 제보 제출 ──────────────────────────────────────
   const handleReport = async () => {
     if (pathPoints.length < 2) {
       setSubmitMsg({ type: "err", text: "지도를 클릭해서 최소 2개의 점을 찍어주세요." });
+      return;
+    }
+    if (pendingCount !== null && pendingCount >= 5) {
+      setSubmitMsg({
+        type: "err",
+        text: "대기 중 제보가 5개에 도달했습니다. 승인/반려 후에 다시 시도해주세요.",
+      });
       return;
     }
     setSubmitting(true);
@@ -141,6 +212,7 @@ useEffect(() => {
       setSubmitMsg({ type: "ok", text: "제보가 접수되었습니다. 관리자 검토 후 반영됩니다." });
       setPathPoints([]);
       setRemark("");
+      await refreshMyMeta();
       startMarkerRef.current?.setMap(null);
       startMarkerRef.current = null;
       endMarkerRef.current?.setMap(null);
@@ -169,6 +241,123 @@ useEffect(() => {
         </div>
 
         <div className="p-6 flex flex-col gap-4">
+            {/* 제보 제한/기록 */}
+            <Card>
+              <CardContent className="p-4 flex flex-col gap-2">
+                <div className="text-white/30 text-[10px] tracking-widest mb-1">
+                  제보 제한 / 기록
+                </div>
+
+                <div className="text-xs text-white/70 flex items-center justify-between">
+                  <span>대기 중</span>
+                  <span className="font-mono">
+                    {pendingCount === null ? "…" : `${pendingCount}/5`}
+                  </span>
+                </div>
+                <div className="text-white/20 text-[10px] leading-relaxed">
+                  승인/반려가 나면 자동으로 다시 제보할 수 있어요.
+                </div>
+
+                {metaError && (
+                  <div className="text-red-400/80 text-[10px] border border-red-500/20 bg-red-500/5 rounded-lg px-3 py-2">
+                    {metaError}
+                  </div>
+                )}
+
+                <div
+                  className="mt-1 flex flex-col gap-2 max-h-[220px] overflow-y-auto
+                  [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {myGateways.length === 0 ? (
+                    <p className="text-white/20 text-xs">아직 제보 기록이 없습니다.</p>
+                  ) : (
+                    myGateways.slice(0, 8).map((gw) => {
+                      const statusText =
+                        gw.status === "pending" ? "검토 중" : gw.status === "approved" ? "승인됨" : "거절됨";
+                      const statusClass =
+                        gw.status === "pending"
+                          ? "text-[#fbbf24] border-[#fbbf24]/30 bg-[#fbbf24]/5"
+                          : gw.status === "approved"
+                            ? "text-[#22c55e] border-[#22c55e]/30 bg-[#22c55e]/5"
+                            : "text-red-400 border-red-400/30 bg-red-400/5";
+
+                      const remarkText =
+                        typeof gw.properties?.["remark"] === "string"
+                          ? String(gw.properties["remark"]).trim()
+                          : "";
+
+                      const coords = Array.isArray(gw.properties?.["path_coords"])
+                        ? (gw.properties?.["path_coords"] as unknown[]).filter(
+                            (p) =>
+                              typeof p === "object" &&
+                              p !== null &&
+                              "lat" in p &&
+                              "lng" in p
+                          ).map((p) => {
+                            const pp = p as { lat?: unknown; lng?: unknown };
+                            const lat = typeof pp.lat === "number" ? pp.lat : Number(pp.lat);
+                            const lng = typeof pp.lng === "number" ? pp.lng : Number(pp.lng);
+                            return { lat, lng };
+                          }).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+                        : [];
+
+                      return (
+                        <button
+                          key={gw.id}
+                          className="text-left border rounded-xl p-3 transition-all bg-white/[0.02] hover:bg-white/[0.03] border-white/5"
+                          type="button"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-white/70 text-xs">
+                              {GATEWAY_TYPES.find((t) => t.value === gw.type)?.label ?? gw.type}
+                            </span>
+                            <span className={`text-[10px] px-2 py-0.5 rounded border ${statusClass}`}>
+                              {statusText}
+                            </span>
+                          </div>
+                          <div className="text-white/30 text-[10px] font-mono">
+                            {gw.created_at ? new Date(gw.created_at).toLocaleDateString("ko-KR") : "—"}
+                          </div>
+                          {remarkText && (
+                            <div className="mt-1 text-white/45 text-[10px] truncate">
+                              비고: {remarkText}
+                            </div>
+                          )}
+                          {gw.status !== "pending" && gw.decision_reason && (
+                            <div className="mt-1 text-white/45 text-[10px]">
+                              사유: {gw.decision_reason}
+                            </div>
+                          )}
+                          {coords.length > 0 && (
+                            <div className="mt-1 text-white/25 text-[10px] font-mono">
+                              경로 점: {coords.length}개
+                              <div className="mt-0.5">
+                                시작: {coords[0]!.lat.toFixed(5)}, {coords[0]!.lng.toFixed(5)}
+                              </div>
+                              <div>
+                                끝: {coords[coords.length - 1]!.lat.toFixed(5)},{" "}
+                                {coords[coords.length - 1]!.lng.toFixed(5)}
+                              </div>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {myGateways.length > 8 && (
+                  <div className="text-white/20 text-[10px] mt-1">
+                    최근 8개만 표시됩니다.
+                  </div>
+                )}
+
+                {metaLoading && (
+                  <div className="text-white/20 text-[10px]">업데이트 중…</div>
+                )}
+              </CardContent>
+            </Card>
+
             {/* 선택된 위치 */}
             <Card>
               <CardContent className="p-4">
@@ -266,7 +455,7 @@ useEffect(() => {
             {/* 제출 버튼 */}
             <Button
               onClick={handleReport}
-              disabled={pathPoints.length < 2 || submitting}
+              disabled={pathPoints.length < 2 || submitting || (pendingCount !== null && pendingCount >= 5)}
               className="w-full tracking-widest py-6 rounded-xl disabled:opacity-30"
             >
               {submitting ? "제보 중..." : "지름길 제보하기 →"}

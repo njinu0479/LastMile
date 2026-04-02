@@ -7,7 +7,7 @@
 //   - navigation/route 호출 → 3종 경로 결과 표시
 //   - react-naver-maps로 Polyline 렌더링
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { navigationAPI, spatialAPI } from "../api/client";
 import { useAuth } from "../App";
 import { Button } from "../components/ui/button";
@@ -26,7 +26,7 @@ interface Place {
 }
 
 interface RouteResult {
-  type: "fastest" | "balanced" | "safe";
+  type: "fastest" | "balanced" | "safe" | "custom";
   label: string;
   color: string;
   coordinates: [number, number][];
@@ -58,10 +58,62 @@ const LEVEL_COLORS = [
 ];
 
 const ROUTE_TYPES: Pick<RouteResult, "type" | "label" | "color">[] = [
-  { type: "fastest",  label: "최단 경로",   color: "#60a5fa" },
-  { type: "balanced", label: "균형 경로",   color: "#4ade80" },
-  { type: "safe",     label: "안심 경로",   color: "#f472b6" },
+  { type: "fastest",  label: "최단 경로",   color: "#3b82f6" }, // 파란색
+  { type: "balanced", label: "균형 경로",   color: "#22c55e" }, // 초록색
+  { type: "safe",     label: "안심 경로",   color: "#ec4899" }, // 분홍색
+  { type: "custom",   label: "커스텀 경로", color: "#f59e0b" }, // 주황색
 ];
+
+// 경로 좌표를 보간해서 “곡선처럼” 보이게 만든다.
+// Naver 지도 Polyline은 기본적으로 점을 직선으로 연결하므로,
+// Catmull-Rom 스플라인을 이용해 보간점을 생성한다.
+function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number) {
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t)
+  );
+}
+
+function smoothRoute(
+  coords: [number, number][],
+  segmentsPerEdge = 5,
+  maxPoints = 900
+): [number, number][] {
+  if (coords.length < 3) return coords;
+
+  const out: [number, number][] = [];
+  out.push(coords[0]!);
+
+  for (let i = 0; i < coords.length - 1; i++) {
+    if (out.length >= maxPoints) break;
+
+    const p0 = coords[Math.max(0, i - 1)]!;
+    const p1 = coords[i]!;
+    const p2 = coords[i + 1]!;
+    const p3 = coords[Math.min(coords.length - 1, i + 2)]!;
+
+    // i 경계에서 out의 마지막 점(p1)을 중복으로 넣지 않기 위해 j=1부터 시작한다.
+    for (let j = 1; j <= segmentsPerEdge; j++) {
+      if (out.length >= maxPoints) break;
+      const t = j / segmentsPerEdge;
+      const lat = catmullRom(p0[0], p1[0], p2[0], p3[0], t);
+      const lng = catmullRom(p0[1], p1[1], p2[1], p3[1], t);
+      out.push([lat, lng]);
+    }
+  }
+
+  // 마지막 점은 정확히 유지
+  const last = coords[coords.length - 1]!;
+  const lastOut = out[out.length - 1]!;
+  const sameAsLast =
+    Math.abs(lastOut[0] - last[0]) < 1e-10 && Math.abs(lastOut[1] - last[1]) < 1e-10;
+  if (!sameAsLast && out.length < maxPoints) out.push(last);
+
+  return out;
+}
 
 // ── 컴포넌트 ────────────────────────────────────────────────────
 
@@ -93,6 +145,27 @@ export default function RoutePage() {
     main_road_prefer: preferences?.main_road_prefer ?? 0,
   });
 
+  // base_weights: 최단/균형/안심(기존 3종) 계산에만 사용
+  // custom_weights(슬라이더 값)는 “커스텀 경로” 계산에만 사용하도록 분리한다.
+  const baseWeights = useMemo(() => {
+    return {
+      stair_avoidance: preferences?.stair_avoidance ?? 1,
+      slope_avoidance: preferences?.slope_avoidance ?? 1,
+      safety_priority: preferences?.safety_priority ?? 0,
+      main_road_prefer: preferences?.main_road_prefer ?? 0,
+    };
+  }, [preferences]);
+
+  // 프로필에서 preferences를 바꾸면 슬라이더(커스텀)의 기본값도 맞춰준다.
+  useEffect(() => {
+    setWeights({
+      stair_avoidance: preferences?.stair_avoidance ?? 1,
+      slope_avoidance: preferences?.slope_avoidance ?? 1,
+      safety_priority: preferences?.safety_priority ?? 0,
+      main_road_prefer: preferences?.main_road_prefer ?? 0,
+    });
+  }, [preferences]);
+
   // 경로 결과
   const [routes, setRoutes]         = useState<RouteResult[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<RouteResult | null>(null);
@@ -103,6 +176,8 @@ export default function RoutePage() {
   const mapRef = useRef<HTMLDivElement>(null);
   const naverMapRef = useRef<naver.maps.Map | null>(null);
   const polylinesRef = useRef<naver.maps.Polyline[]>([]);
+  const startMarkerRef = useRef<naver.maps.Marker | null>(null);
+  const endMarkerRef = useRef<naver.maps.Marker | null>(null);
 
 // ── 네이버 지도 초기화 ────────────────────────────────────────
 useEffect(() => {
@@ -139,22 +214,51 @@ useEffect(() => {
     polylinesRef.current.forEach((p) => p.setMap(null));
     polylinesRef.current = [];
 
-    routes.forEach((route) => {
-      const path = route.coordinates.map(
-        ([lat, lng]) => new window.naver.maps.LatLng(lat, lng)
-      );
+    const selectedType = selectedRoute?.type;
+    // 선택된 경로를 마지막에 그려서(=z-order 최상) 항상 가장 앞으로 오게 한다.
+    const orderedRoutes = [...routes].sort((a, b) => {
+      const aSel = a.type === selectedType ? 1 : 0;
+      const bSel = b.type === selectedType ? 1 : 0;
+      return aSel - bSel;
+    });
+
+    orderedRoutes.forEach((route) => {
+      const rawCoords = route.coordinates;
+      // 너무 많은 보간점은 화살표가 과밀해져 색이 “어둡게” 뭉개져 보일 수 있어,
+      // 보간 강도를 낮춘다.
+      const coords = smoothRoute(rawCoords, 3, 600);
+      const path = coords.map(([lat, lng]) => new window.naver.maps.LatLng(lat, lng));
 
       const isSelected = selectedRoute?.type === route.type;
-      const polyline = new window.naver.maps.Polyline({
+      // 배경 지도 위에서도 잘 보이게 바깥(테두리) + 안쪽(메인색) 2겹으로 그린다.
+      // 테두리를 흰색으로 두면 바탕(도로/건물)과 겹쳐서 사라질 수 있어서,
+      // 지도 위에서도 대비가 좋은 짙은 남색 계열로 설정한다.
+      const outlineColor = "#0b1225";
+      // 테두리는 “눈에 띄게”만, 본선 색은 선명하게 보이도록 상대 비율을 조정한다.
+      const innerWeight = isSelected ? 6 : 4;
+      const outerWeight = isSelected ? 8 : 6;
+      const innerOpacity = isSelected ? 1 : 0.95;
+      const outerOpacity = isSelected ? 0.75 : 0.6;
+
+      const outerPolyline = new window.naver.maps.Polyline({
         map: naverMapRef.current!,
         path,
-        strokeColor: route.color,
-        strokeWeight: isSelected ? 5 : 3,
-        strokeOpacity: isSelected ? 1 : 0.4,
+        strokeColor: outlineColor,
+        strokeWeight: outerWeight,
+        strokeOpacity: outerOpacity,
         strokeStyle: "solid",
       });
 
-      polylinesRef.current.push(polyline);
+      const innerPolyline = new window.naver.maps.Polyline({
+        map: naverMapRef.current!,
+        path,
+        strokeColor: route.color,
+        strokeWeight: innerWeight,
+        strokeOpacity: innerOpacity,
+        strokeStyle: "solid",
+      });
+
+      polylinesRef.current.push(outerPolyline, innerPolyline);
     });
 
     // 선택된 경로로 지도 중심 이동
@@ -163,6 +267,84 @@ useEffect(() => {
       naverMapRef.current.setCenter(new window.naver.maps.LatLng(lat, lng));
     }
   }, [routes, selectedRoute]);
+
+  // ── 출발/목적지 라벨 마커 ─────────────────────────────────────
+  useEffect(() => {
+    const map = naverMapRef.current;
+    if (!map || typeof window.naver === "undefined") return;
+
+    // 기존 마커 정리
+    if (startMarkerRef.current) {
+      startMarkerRef.current.setMap(null);
+      startMarkerRef.current = null;
+    }
+    if (endMarkerRef.current) {
+      endMarkerRef.current.setMap(null);
+      endMarkerRef.current = null;
+    }
+
+    const escapeHtml = (s: string) =>
+      s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+
+    const labelText = (p: Place | null, fallback: string) => {
+      if (!p) return fallback;
+      const name = p.name?.trim() ?? "";
+      if (!name) return fallback;
+      // 너무 길면 잘라서 표시
+      return name.length > 18 ? `${name.slice(0, 18)}…` : name;
+    };
+
+    if (origin) {
+      const text = escapeHtml(labelText(origin, "출발지"));
+      startMarkerRef.current = new window.naver.maps.Marker({
+        map,
+        position: new window.naver.maps.LatLng(origin.lat, origin.lng),
+        icon: {
+          content: `
+            <div style="display:flex;align-items:center;gap:6px;
+                        padding:2px 8px;border-radius:999px;
+                        background:rgba(10,15,30,0.75);
+                        border:1px solid rgba(255,255,255,0.16);
+                        box-shadow:0 6px 18px rgba(0,0,0,0.22);
+                        color:#ffffff;font-size:11px;letter-spacing:-0.02em;">
+              <span style="width:8px;height:8px;border-radius:50%;
+                           background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,0.22);"></span>
+              <span>${text}</span>
+            </div>
+          `,
+          anchor: new window.naver.maps.Point(20, 10),
+        },
+      });
+    }
+
+    if (destination) {
+      const text = escapeHtml(labelText(destination, "목적지"));
+      endMarkerRef.current = new window.naver.maps.Marker({
+        map,
+        position: new window.naver.maps.LatLng(destination.lat, destination.lng),
+        icon: {
+          content: `
+            <div style="display:flex;align-items:center;gap:6px;
+                        padding:2px 8px;border-radius:999px;
+                        background:rgba(10,15,30,0.75);
+                        border:1px solid rgba(255,255,255,0.16);
+                        box-shadow:0 6px 18px rgba(0,0,0,0.22);
+                        color:#ffffff;font-size:11px;letter-spacing:-0.02em;">
+              <span style="width:8px;height:8px;border-radius:50%;
+                           background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,0.22);"></span>
+              <span>${text}</span>
+            </div>
+          `,
+          anchor: new window.naver.maps.Point(20, 10),
+        },
+      });
+    }
+  }, [origin, destination]);
 
   // ── 장소 검색 ─────────────────────────────────────────────────
   const searchPlaces = useCallback(async (query: string, isOrigin: boolean) => {
@@ -278,6 +460,7 @@ useEffect(() => {
         const { data } = await navigationAPI.getRoute(
           { lat: origin.lat, lng: origin.lng },
           { lat: destination.lat, lng: destination.lng },
+          baseWeights,
           weights
         );
 
@@ -287,15 +470,18 @@ useEffect(() => {
           shortest: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
           balanced: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
           safe: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
+          custom: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
         };
 
         const enriched: RouteResult[] = [
           { ...ROUTE_TYPES[0], coordinates: raw.shortest.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.shortest.total_distance_meters, detour_index: raw.shortest.detour_index, estimated_minutes: Math.ceil(raw.shortest.total_distance_meters / 67) },
           { ...ROUTE_TYPES[1], coordinates: raw.balanced.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.balanced.total_distance_meters, detour_index: raw.balanced.detour_index, estimated_minutes: Math.ceil(raw.balanced.total_distance_meters / 67) },
           { ...ROUTE_TYPES[2], coordinates: raw.safe.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.safe.total_distance_meters, detour_index: raw.safe.detour_index, estimated_minutes: Math.ceil(raw.safe.total_distance_meters / 67) },
+          { ...ROUTE_TYPES[3], coordinates: raw.custom.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.custom.total_distance_meters, detour_index: raw.custom.detour_index, estimated_minutes: Math.ceil(raw.custom.total_distance_meters / 67) },
         ];
         setRoutes(enriched);
-        setSelectedRoute(enriched[1]);
+        const balanced = enriched.find((r) => r.type === "balanced");
+        setSelectedRoute(balanced ?? enriched[0]!);
         lastFetchedWeightsRef.current = JSON.stringify(weights);
       } catch (err: unknown) {
         if (seq !== routeReqSeq.current) return;
@@ -307,7 +493,7 @@ useEffect(() => {
         if (seq === routeReqSeq.current) setLoading(false);
       }
     },
-    [origin, destination, weights]
+    [origin, destination, weights, baseWeights]
   );
 
   const handleFindRoute = useCallback(() => {
@@ -318,7 +504,8 @@ useEffect(() => {
     void runRouteRequest({ resetVisual: true });
   }, [origin, destination, runRouteRequest]);
 
-  // 이미 경로를 한 번 받은 뒤 슬라이더만 바꾼 경우 자동 재요청 (균형·안심이 새 가중치를 쓰도록)
+  // 이미 경로를 한 번 받은 뒤 슬라이더만 바꾼 경우 자동 재요청
+  // (커스텀 경로가 슬라이더 가중치를 쓰도록)
   useEffect(() => {
     if (!origin || !destination) return;
     if (lastFetchedWeightsRef.current === null) return;
@@ -388,7 +575,8 @@ useEffect(() => {
           </p>
           <p className="text-white/20 text-[10px] mb-3 leading-relaxed">
             경로를 이미 찾은 뒤에는 슬라이더를 바꾸면 잠시 후 자동으로 다시 계산됩니다.
-            균형·안심에 반영되며, 최단은 항상 거리만 봅니다. 구간에 계단/경사 데이터가 거의 없으면 선이 비슷해 보일 수 있습니다.
+            이때 슬라이더 값은 “커스텀 경로”에만 반영되며, 최단/균형/안심은 기본 로직을 유지합니다.
+            구간에 계단/경사 데이터가 거의 없으면 선이 비슷해 보일 수 있습니다.
           </p>
           <div className="flex flex-col gap-4">
             {WEIGHT_CONFIGS.map(({ key, label, desc, icon }) => (

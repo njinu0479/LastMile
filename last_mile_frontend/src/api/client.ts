@@ -133,6 +133,7 @@ export interface RouteResponse {
   shortest: RouteDetailResponse | null;
   balanced: RouteDetailResponse | null;
   safe: RouteDetailResponse | null;
+  custom: RouteDetailResponse | null;
 }
 
 // Users
@@ -161,11 +162,13 @@ export const navigationAPI = {
   getRoute: (
     origin: { lat: number; lng: number },
     destination: { lat: number; lng: number },
+    baseWeights: Record<string, number>,
     customWeights: Record<string, number>
   ) =>
     api.post<RouteResponse>("/navigation/route", {
       origin,
       destination,
+      base_weights: baseWeights,
       custom_weights: customWeights,
     }),
 };
@@ -195,6 +198,27 @@ export const spatialAPI = {
     type: string;
     properties?: Record<string, unknown>;
   }) => api.post("/spatial/gateways", data),
+
+  // 사용자: 본인 pending(대기) 제보 수 제한 및 기록 조회용
+  getMyPendingGatewaysCount: () =>
+    api.get<{ pending_count: number }>("/spatial/gateways/me/pending_count"),
+
+  getMyGateways: (status: "pending" | "approved" | "rejected" | "all" = "all") =>
+    api.get<{
+      count: number;
+      gateways: {
+        id: string;
+        lat: number;
+        lng: number;
+        type: string;
+        status: string;
+        properties?: Record<string, unknown>;
+        created_at?: string;
+        updated_at?: string;
+        decision_reason?: string;
+        decision_at?: string;
+      }[];
+    }>("/spatial/gateways/me", { params: { status } }),
 
   getPendingGateways: () =>
     api.get<{

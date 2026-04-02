@@ -48,6 +48,7 @@ type Coordinate struct {
 type RouteRequest struct {
 	Origin        Coordinate  `json:"origin"`
 	Destination   Coordinate  `json:"destination"`
+	BaseWeights  UserWeights `json:"base_weights"`
 	CustomWeights UserWeights `json:"custom_weights"`
 }
 
@@ -64,6 +65,7 @@ type RouteResponse struct {
 	Shortest *RouteDetail `json:"shortest"` // 최단 경로 (거리 기준)
 	Balanced *RouteDetail `json:"balanced"` // 균형 경로 (사용자 설정 반영)
 	Safe     *RouteDetail `json:"safe"`     // 안심 경로 (안전 최우선)
+	Custom   *RouteDetail `json:"custom"`   // 커스텀 경로 (custom_weights 기반)
 }
 
 // ============================================================
@@ -365,16 +367,32 @@ func validateRequest(req RouteRequest) error {
 		}
 		return nil
 	}
-	if err := checkWeight("계단 회피(stair_avoidance)", req.CustomWeights.StairAvoidance); err != nil {
+
+	// base_weights: balanced/safe 계산에 사용
+	if err := checkWeight("계단 회피(stair_avoidance, base)", req.BaseWeights.StairAvoidance); err != nil {
 		return err
 	}
-	if err := checkWeight("오르막 회피(slope_avoidance)", req.CustomWeights.SlopeAvoidance); err != nil {
+	if err := checkWeight("오르막 회피(slope_avoidance, base)", req.BaseWeights.SlopeAvoidance); err != nil {
 		return err
 	}
-	if err := checkWeight("안심 경로(safety_priority)", req.CustomWeights.SafetyPriority); err != nil {
+	if err := checkWeight("안심 경로(safety_priority, base)", req.BaseWeights.SafetyPriority); err != nil {
 		return err
 	}
-	if err := checkWeight("대로 우선(main_road_prefer)", req.CustomWeights.MainRoadPrefer); err != nil {
+	if err := checkWeight("대로 우선(main_road_prefer, base)", req.BaseWeights.MainRoadPrefer); err != nil {
+		return err
+	}
+
+	// custom_weights: custom 경로 계산에 사용
+	if err := checkWeight("계단 회피(stair_avoidance, custom)", req.CustomWeights.StairAvoidance); err != nil {
+		return err
+	}
+	if err := checkWeight("오르막 회피(slope_avoidance, custom)", req.CustomWeights.SlopeAvoidance); err != nil {
+		return err
+	}
+	if err := checkWeight("안심 경로(safety_priority, custom)", req.CustomWeights.SafetyPriority); err != nil {
+		return err
+	}
+	if err := checkWeight("대로 우선(main_road_prefer, custom)", req.CustomWeights.MainRoadPrefer); err != nil {
 		return err
 	}
 
@@ -496,21 +514,78 @@ func (s *NavigationService) GetRoutes(ctx context.Context, req RouteRequest) (*R
 			continue
 		}
 
-		bundle, err := FindAllRoutes(g, startID, endID, req.CustomWeights)
-		if err != nil {
-			lastErr = fmt.Errorf("경로 탐색 중 오류 발생: %w", err)
-			msg := err.Error()
-			// 연결 불가/그래프 단절은 BBox 확장 재시도로 완화되는 경우가 많음
-			if strings.Contains(msg, "연결되어 있지 않습니다") || strings.Contains(msg, "경로를 찾을 수 없습니다") {
-				continue
+		// 기존 3종(최단/균형/안심)과 커스텀 경로를 분리한다:
+		// - base_weights: balanced/safe 계산에만 사용
+		// - custom_weights: custom 경로 계산에만 사용
+		type res struct {
+			key   string
+			route *RouteResult
+			err   error
+		}
+
+		resultCh := make(chan res, 4)
+
+		go func() {
+			r, err := FindShortestRoute(cloneGraph(g), startID, endID)
+			resultCh <- res{key: "shortest", route: r, err: err}
+		}()
+
+		go func() {
+			r, err := FindBalancedRoute(cloneGraph(g), startID, endID, req.BaseWeights)
+			resultCh <- res{key: "balanced", route: r, err: err}
+		}()
+
+		go func() {
+			r, err := FindSafeRoute(cloneGraph(g), startID, endID, req.BaseWeights)
+			resultCh <- res{key: "safe", route: r, err: err}
+		}()
+
+		go func() {
+			r, err := FindRoute(cloneGraph(g), startID, endID, req.CustomWeights)
+			resultCh <- res{key: "custom", route: r, err: err}
+		}()
+
+		var (
+			shortest *RouteResult
+			balanced *RouteResult
+			safe     *RouteResult
+			custom   *RouteResult
+		)
+
+		for i := 0; i < 4; i++ {
+			res := <-resultCh
+			if res.err != nil {
+				lastErr = fmt.Errorf("경로 탐색 중 오류 발생: %w", res.err)
+				msg := res.err.Error()
+				// 연결 불가/그래프 단절은 BBox 확장 재시도로 완화되는 경우가 많음
+				if strings.Contains(msg, "연결되어 있지 않습니다") || strings.Contains(msg, "경로를 찾을 수 없습니다") {
+					lastErr = res.err
+					break
+				}
+				return nil, lastErr
 			}
-			return nil, lastErr
+			switch res.key {
+			case "shortest":
+				shortest = res.route
+			case "balanced":
+				balanced = res.route
+			case "safe":
+				safe = res.route
+			case "custom":
+				custom = res.route
+			}
+		}
+
+		// bbox 재시도 플래그 처리
+		if lastErr != nil && (shortest == nil || balanced == nil || safe == nil || custom == nil) {
+			continue
 		}
 
 		return &RouteResponse{
-			Shortest: routeResultToDetail(bundle.Shortest),
-			Balanced: routeResultToDetail(bundle.Balanced),
-			Safe:     routeResultToDetail(bundle.Safe),
+			Shortest: routeResultToDetail(shortest),
+			Balanced: routeResultToDetail(balanced),
+			Safe:     routeResultToDetail(safe),
+			Custom:   routeResultToDetail(custom),
 		}, nil
 	}
 

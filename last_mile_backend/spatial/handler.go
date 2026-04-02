@@ -44,6 +44,8 @@ func (h *SpatialHandler) RegisterRoutes(r *gin.RouterGroup, jm *core.JWTManager)
 		auth := sp.Group("", core.AuthMiddleware(jm))
 		{
 			auth.POST("/gateways", h.HandleCreateGateway)
+			auth.GET("/gateways/me/pending_count", h.HandleMyPendingGatewaysCount)
+			auth.GET("/gateways/me", h.HandleListMyGateways)
 		}
 
 		// 관리자 전용
@@ -152,6 +154,54 @@ func (h *SpatialHandler) HandleCreateGateway(c *gin.Context) {
 		gw.ID, gw.Type, gw.Lat, gw.Lng, claims.UserID)
 
 	c.JSON(http.StatusCreated, gw)
+}
+
+// ============================================================
+// 5. GET /api/v1/spatial/gateways/me/pending_count  [User]
+// ============================================================
+
+func (h *SpatialHandler) HandleMyPendingGatewaysCount(c *gin.Context) {
+	claims, ok := core.GetClaims(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "인증 정보가 없습니다"})
+		return
+	}
+
+	cnt, err := h.service.GetMyPendingGatewaysCount(c.Request.Context(), claims.UserID)
+	if err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"pending_count": cnt})
+}
+
+// ============================================================
+// 6. GET /api/v1/spatial/gateways/me?status=...  [User]
+// ============================================================
+
+func (h *SpatialHandler) HandleListMyGateways(c *gin.Context) {
+	claims, ok := core.GetClaims(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "인증 정보가 없습니다"})
+		return
+	}
+
+	status := strings.TrimSpace(c.Query("status"))
+	if status == "" {
+		status = "all"
+	}
+
+	gws, err := h.service.ListMyGateways(c.Request.Context(), claims.UserID, status)
+	if err != nil {
+		c.JSON(classifyError(err), gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"count":    len(gws),
+		"gateways": gws,
+	})
 }
 
 // ============================================================
@@ -501,6 +551,14 @@ func parseFloat(c *gin.Context, key string) (float64, error) {
 
 // classifyError : 에러 메시지 기반 HTTP 상태코드 분류
 func classifyError(err error) int {
+	// 서비스 계층에서 명시적으로 상태코드를 넘기는 경우 우선 적용
+	type statusCoder interface {
+		StatusCode() int
+	}
+	if sc, ok := err.(statusCoder); ok {
+		return sc.StatusCode()
+	}
+
 	msg := err.Error()
 	switch {
 	case strings.Contains(msg, "유효성") ||
