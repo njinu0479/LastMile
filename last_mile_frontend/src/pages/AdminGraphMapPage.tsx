@@ -446,16 +446,16 @@ export default function AdminGraphMapPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#0a0f1e] text-white/90 p-4 md:p-6 flex flex-col gap-4">
+    <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-[#0a0f1e] dark:text-white/90 p-4 md:p-6 flex flex-col gap-4">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight text-[#4ade80]/90">
+        <h1 className="text-lg font-semibold tracking-tight text-[#15803d] dark:text-[#4ade80]/90">
           반영된 그래프 미리보기
         </h1>
-        <p className="text-white/40 text-xs mt-1 max-w-2xl leading-relaxed">
-          <strong className="text-white/55">지도에서 중심 찍기</strong>로 클릭 한 번에 중심
-          위·경도를 넣거나, 반경으로 조회하세요. 지도를 움직인 뒤{" "}
-          <strong className="text-white/55">지도에 보이는 영역으로 조회</strong>도 가능합니다.
-          응답이 커질 수 있으니 반경을 작게 하고, 노드/엣지 렌더링 캡을 사용하세요.
+        <p className="text-slate-600 dark:text-white/40 text-xs mt-1 max-w-2xl leading-relaxed">
+          <strong className="text-slate-900 dark:text-white/55">지도에서 중심 찍기</strong>로 클릭 한
+          번에 중심 위·경도를 넣거나, 반경으로 조회하세요. 지도를 움직인 뒤{" "}
+          <strong className="text-slate-900 dark:text-white/55">지도에 보이는 영역으로 조회</strong>도
+          가능합니다. 응답이 커질 수 있으니 반경을 작게 하고, 노드/엣지 렌더링 캡을 사용하세요.
         </p>
       </div>
 
@@ -478,26 +478,26 @@ export default function AdminGraphMapPage() {
         trailing={
           <div className="flex flex-wrap gap-2 items-end">
             <div className="w-36">
-              <Label className="text-[10px] text-white/40">node cap (0=전체)</Label>
+              <Label className="text-[10px] text-slate-500 dark:text-white/40">node cap (0=전체)</Label>
               <Input
                 value={nodeCap}
                 onChange={(e) => setNodeCap(parseInt(e.target.value, 10) || 0)}
-                className="h-9 text-xs bg-white/5 border-white/10 font-mono"
+                className="h-9 text-xs bg-white border-slate-200 font-mono dark:bg-white/5 dark:border-white/10"
               />
             </div>
             <div className="w-36">
-              <Label className="text-[10px] text-white/40">edge cap (0=전체)</Label>
+              <Label className="text-[10px] text-slate-500 dark:text-white/40">edge cap (0=전체)</Label>
               <Input
                 value={edgeCap}
                 onChange={(e) => setEdgeCap(parseInt(e.target.value, 10) || 0)}
-                className="h-9 text-xs bg-white/5 border-white/10 font-mono"
+                className="h-9 text-xs bg-white border-slate-200 font-mono dark:bg-white/5 dark:border-white/10"
               />
             </div>
           </div>
         }
       />
 
-      <div className="flex flex-wrap gap-4 text-xs text-white/60">
+      <div className="flex flex-wrap gap-4 text-xs text-slate-700 dark:text-white/60">
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -636,7 +636,7 @@ export default function AdminGraphMapPage() {
             선택 두 노드 사이 엣지 삭제
           </Button>
 
-          <div className="text-white/40 text-[11px] ml-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="text-slate-600 dark:text-white/40 text-[11px] ml-2 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>선택된 노드: {selectedNodes.join(" , ") || "-"}</span>
             {selectedNodes.length === 2 && edgesBetweenSelection.length === 0 && (
               <span className="text-amber-400/85">
@@ -644,26 +644,36 @@ export default function AdminGraphMapPage() {
               </span>
             )}
             {selectedNodes.length === 2 && edgesBetweenSelection.length > 0 && (
-              <span className="text-white/35">사이 엣지 {edgesBetweenSelection.length}개</span>
+              <span className="text-slate-500 dark:text-white/35">
+                사이 엣지 {edgesBetweenSelection.length}개
+              </span>
             )}
           </div>
-          {editInfo && <div className="text-white/50 text-[11px] w-full">{editInfo}</div>}
+          {editInfo && (
+            <div className="text-slate-600 dark:text-white/50 text-[11px] w-full">{editInfo}</div>
+          )}
         </div>
       )}
 
       {appliedCaps && (
-        <p className="text-[11px] text-white/35">
+        <p className="text-[11px] text-slate-600 dark:text-white/35">
           렌더링: nodes {appliedCaps.nodes} / edges {appliedCaps.edges}
         </p>
       )}
 
       {drawing && drawProgress && (
         <div className="fixed inset-0 pointer-events-none flex items-start justify-center z-[60]">
-          <div className="mt-20 w-[min(560px,92vw)] rounded-xl border border-white/10 bg-black/40 backdrop-blur-sm px-4 py-3">
-            <div className="text-white/80 text-xs font-mono">
+          <div
+            className="
+              mt-20 w-[min(560px,92vw)] rounded-xl border px-4 py-3 shadow-lg backdrop-blur-sm
+              border-slate-300 bg-white text-slate-900
+              dark:border-white/15 dark:bg-[#0f172a]/95 dark:text-slate-100
+            "
+          >
+            <p className="text-xs font-mono leading-relaxed m-0">
               그리는 중… nodes {drawProgress.nodesDone}/{drawProgress.nodesTotal} · edges{" "}
               {drawProgress.edgesDone}/{drawProgress.edgesTotal}
-            </div>
+            </p>
           </div>
         </div>
       )}

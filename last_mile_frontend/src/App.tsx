@@ -42,10 +42,10 @@ function AdminOnlyRoute() {
 
 function AppLoader() {
   return (
-    <div className="min-h-screen bg-[#0a0f1e] flex items-center justify-center">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0a0f1e] flex items-center justify-center">
       <div className="flex flex-col items-center gap-4">
         <div className="w-12 h-12 rounded-full border-2 border-[#4ade80]/30 border-t-[#4ade80] animate-spin" />
-        <p className="text-[#4ade80]/60 text-sm font-mono tracking-widest">
+        <p className="text-[#16a34a] dark:text-[#4ade80]/60 text-sm font-mono tracking-widest">
           LOADING
         </p>
       </div>

@@ -236,42 +236,88 @@ export default function AdminSafetyMapPage() {
   }, [data, showCctv, showLights, showStair, showSlopeEdge, showSlopeSample]);
 
   return (
-    <div className="min-h-screen bg-[#0a0f1e] text-white/90 p-4 md:p-6 flex flex-col gap-4">
+    <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-[#0a0f1e] dark:text-white/90 p-4 md:p-6 flex flex-col gap-4">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight text-[#4ade80]/90">
+        <h1 className="text-lg font-semibold tracking-tight text-[#15803d] dark:text-[#4ade80]/90">
           안전 데이터 미리보기
         </h1>
-        <p className="text-white/40 text-xs mt-1 max-w-2xl leading-relaxed">
-          PostGIS에 적재된 CCTV 포인트, <code className="text-white/50">edges.has_stair</code> 계단
-          구간, <code className="text-white/50">edges.slope_grade</code> 경사 구간,
-          <code className="text-white/50"> security_lights</code> 가로등·보안등,
-          <code className="text-white/50"> slope_samples</code> 점을 밝은 단색 베이스맵(OSM·CARTO
-          Light) 위에 표시합니다. 네이버 지도 API는 사용하지 않습니다. 아래에서{" "}
-          <strong className="text-white/55">지도에서 중심 찍기</strong>·중심·반경·지도가 뜬 뒤{" "}
-          <strong className="text-white/55">지도에 보이는 영역으로 조회</strong>를 쓸 수 있습니다.
+        <p className="text-slate-600 dark:text-white/40 text-xs mt-1 max-w-2xl leading-relaxed">
+          PostGIS에 적재된 CCTV 포인트,{" "}
+          <code className="text-slate-800 bg-slate-200/80 px-1 rounded dark:bg-transparent dark:text-white/50">
+            edges.has_stair
+          </code>{" "}
+          계단 구간,{" "}
+          <code className="text-slate-800 bg-slate-200/80 px-1 rounded dark:bg-transparent dark:text-white/50">
+            edges.slope_grade
+          </code>{" "}
+          경사 구간,
+          <code className="text-slate-800 bg-slate-200/80 px-1 rounded dark:bg-transparent dark:text-white/50">
+            {" "}
+            security_lights
+          </code>{" "}
+          가로등·보안등,
+          <code className="text-slate-800 bg-slate-200/80 px-1 rounded dark:bg-transparent dark:text-white/50">
+            {" "}
+            slope_samples
+          </code>{" "}
+          점을 밝은 단색 베이스맵(OSM·CARTO Light) 위에 표시합니다. 네이버 지도 API는 사용하지 않습니다.
+          아래에서{" "}
+          <strong className="text-slate-900 dark:text-white/55">지도에서 중심 찍기</strong>·중심·반경·지도가
+          뜬 뒤 <strong className="text-slate-900 dark:text-white/55">지도에 보이는 영역으로 조회</strong>를
+          쓸 수 있습니다.
         </p>
-        <p className="text-white/35 text-[11px] mt-2 max-w-2xl leading-relaxed">
-          표시 건수는 <strong className="text-white/55">입력한 위·경도 박스 안</strong>에 있는
+        <p className="text-slate-600 dark:text-white/35 text-[11px] mt-2 max-w-2xl leading-relaxed">
+          표시 건수는{" "}
+          <strong className="text-slate-900 dark:text-white/55">입력한 위·경도 박스 안</strong>에 있는
           행이며,{" "}
-          <strong className="text-white/55">레이어(CCTV / 가로등 / …)마다 같은 limit</strong>까지
-          잘립니다. 같은 구역에서도{" "}
-          <strong className="text-white/55">가로등·보안등이 CCTV보다 훨씬 많은 것이 일반적</strong>
+          <strong className="text-slate-900 dark:text-white/55">
+            레이어(CCTV / 가로등 / …)마다 같은 limit
+          </strong>
+          까지 잘립니다. 같은 구역에서도{" "}
+          <strong className="text-slate-900 dark:text-white/55">
+            가로등·보안등이 CCTV보다 훨씬 많은 것이 일반적
+          </strong>
           이라 숫자 비율이 크게 벌어질 수 있습니다.
         </p>
-        <p className="text-amber-400/50 text-[11px] mt-2 max-w-2xl leading-relaxed border border-amber-500/15 rounded-lg px-3 py-2 bg-amber-500/5">
-          CCTV이 0건이면 <code className="text-white/45">cctv_points</code> 테이블이 비어 있거나,
-          입력한 위·경도 범위 안에 포인트가 없는 경우입니다. OSM 시드 후{" "}
-          <code className="text-white/45">last_mile_backend</code>에서{" "}
-          <code className="text-white/45">./scripts/import_songpa_safety.sh</code> 로 송파
-          CSV(CCTV·조명)를 넣거나, 서울 전역 데이터는{" "}
-          <code className="text-white/45">import_seoul_safety_data.sh</code> 로 적재하세요. (기존
-          DB는 볼륨을 새로 만들거나{" "}
-          <code className="text-white/45">00_create_safety_tables.sql</code> 을 한 번 실행해야
-          테이블이 생길 수 있습니다.) <strong className="text-amber-200/40">경사 간선</strong>은 OSM
-          시드만 하면 <code className="text-white/45">slope_grade</code>가 0이라 안 보입니다.{" "}
-          <code className="text-white/45">slope_latlng_samples.json</code> 임포트(
-          <code className="text-white/45">import_slope_json</code> 또는 시드 파이프라인 [3/3]) 후{" "}
-          <code className="text-white/45">edges.slope_grade</code>가 채워져야 합니다.
+        <p className="text-amber-900/80 dark:text-amber-400/50 text-[11px] mt-2 max-w-2xl leading-relaxed border border-amber-500/25 dark:border-amber-500/15 rounded-lg px-3 py-2 bg-amber-100/80 dark:bg-amber-500/5">
+          CCTV이 0건이면{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            cctv_points
+          </code>{" "}
+          테이블이 비어 있거나, 입력한 위·경도 범위 안에 포인트가 없는 경우입니다. OSM 시드 후{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            last_mile_backend
+          </code>
+          에서{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            ./scripts/import_songpa_safety.sh
+          </code>{" "}
+          로 송파 CSV(CCTV·조명)를 넣거나, 서울 전역 데이터는{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            import_seoul_safety_data.sh
+          </code>{" "}
+          로 적재하세요. (기존 DB는 볼륨을 새로 만들거나{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            00_create_safety_tables.sql
+          </code>{" "}
+          을 한 번 실행해야 테이블이 생길 수 있습니다.){" "}
+          <strong className="text-amber-950 dark:text-amber-200/40">경사 간선</strong>은 OSM 시드만 하면{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            slope_grade
+          </code>
+          가 0이라 안 보입니다.{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            slope_latlng_samples.json
+          </code>{" "}
+          임포트(
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            import_slope_json
+          </code>{" "}
+          또는 시드 파이프라인 [3/3]) 후{" "}
+          <code className="text-amber-950 bg-amber-200/60 px-1 rounded dark:bg-transparent dark:text-white/45">
+            edges.slope_grade
+          </code>
+          가 채워져야 합니다.
         </p>
       </div>
 
@@ -293,19 +339,20 @@ export default function AdminSafetyMapPage() {
         onPickCenterOnMapChange={setPickCenterOnMap}
         trailing={
           <div className="w-28">
-            <Label className="text-[10px] text-white/40">limit (레이어별)</Label>
+            <Label className="text-[10px] text-slate-500 dark:text-white/40">limit (레이어별)</Label>
             <Input
               value={limit}
               onChange={(e) => setLimit(e.target.value)}
-              className="h-9 text-xs bg-white/5 border-white/10"
+              className="h-9 text-xs bg-white border-slate-200 dark:bg-white/5 dark:border-white/10"
             />
           </div>
         }
       />
 
       {data && data.limit > 0 && (
-        <p className="text-[11px] text-white/45">
-          적용 limit: <span className="font-mono text-white/60">{data.limit}</span>
+        <p className="text-[11px] text-slate-600 dark:text-white/45">
+          적용 limit:{" "}
+          <span className="font-mono text-slate-800 dark:text-white/60">{data.limit}</span>
           {(data.cctv.length >= data.limit ||
             data.security_lights.length >= data.limit ||
             data.stair_edges.length >= data.limit ||
@@ -319,7 +366,7 @@ export default function AdminSafetyMapPage() {
         </p>
       )}
 
-      <div className="flex flex-wrap gap-4 text-xs text-white/60">
+      <div className="flex flex-wrap gap-4 text-xs text-slate-700 dark:text-white/60">
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -434,11 +481,11 @@ export default function AdminSafetyMapPage() {
 function TableBlock({ title, cols, rows }: { title: string; cols: string[]; rows: string[][] }) {
   return (
     <div>
-      <h2 className="text-white/50 text-[11px] tracking-widest mb-2">{title}</h2>
-      <div className="overflow-x-auto rounded-lg border border-white/10">
+      <h2 className="text-slate-500 dark:text-white/50 text-[11px] tracking-widest mb-2">{title}</h2>
+      <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-transparent">
         <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="bg-white/5 text-white/45">
+            <tr className="bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-white/45">
               {cols.map((c) => (
                 <th key={c} className="px-2 py-1.5 font-medium whitespace-nowrap">
                   {c}
@@ -449,15 +496,24 @@ function TableBlock({ title, cols, rows }: { title: string; cols: string[]; rows
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={cols.length} className="px-2 py-3 text-white/30 italic">
+                <td
+                  colSpan={cols.length}
+                  className="px-2 py-3 text-slate-500 dark:text-white/30 italic"
+                >
                   행 없음
                 </td>
               </tr>
             ) : (
               rows.map((r, i) => (
-                <tr key={i} className="border-t border-white/5 hover:bg-white/[0.03]">
+                <tr
+                  key={i}
+                  className="border-t border-slate-200 hover:bg-slate-50 dark:border-white/5 dark:hover:bg-white/[0.03]"
+                >
                   {r.map((cell, j) => (
-                    <td key={j} className="px-2 py-1 text-white/70 font-mono text-[11px]">
+                    <td
+                      key={j}
+                      className="px-2 py-1 text-slate-800 dark:text-white/70 font-mono text-[11px]"
+                    >
                       {cell}
                     </td>
                   ))}

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* class 기반 다크 모드 (html.dark) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Global font */
 :root {
   font-family:

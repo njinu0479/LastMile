@@ -48,7 +48,7 @@ type Coordinate struct {
 type RouteRequest struct {
 	Origin        Coordinate  `json:"origin"`
 	Destination   Coordinate  `json:"destination"`
-	BaseWeights  UserWeights `json:"base_weights"`
+	BaseWeights   UserWeights `json:"base_weights"`
 	CustomWeights UserWeights `json:"custom_weights"`
 }
 

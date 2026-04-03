@@ -79,7 +79,7 @@ export default function WelcomePage() {
             </h1>
 
             {/* 서브타이틀 */}
-            <p className="text-white/35 text-sm md:text-base leading-relaxed max-w-lg mb-10">
+            <p className="text-slate-600 dark:text-white/35 text-sm md:text-base leading-relaxed max-w-lg mb-10">
               계단을 피하고 싶은 날, 가로등이 많은 길을 원하는 밤, 공원을 가로질러 가고 싶은 아침 —
               Last Mile은 당신의 상황을 이해합니다.
             </p>
@@ -103,11 +103,11 @@ export default function WelcomePage() {
             {STATS.map(({ label, value }) => (
               <Card
                 key={label}
-                className="border-t-[#4ade80]/20 hover:bg-white/[0.04] transition-all duration-200"
+                className="border-t-[#4ade80]/20 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-all duration-200"
               >
                 <CardContent className="p-5 text-center">
                   <div className="text-2xl font-bold text-[#4ade80] mb-1.5">{value}</div>
-                  <div className="text-white/30 text-xs tracking-widest">{label}</div>
+                  <div className="text-slate-500 dark:text-white/30 text-xs tracking-widest">{label}</div>
                 </CardContent>
               </Card>
             ))}
@@ -116,17 +116,19 @@ export default function WelcomePage() {
 
         {/* ── 기능 카드 섹션 ── */}
         <section className="pb-16">
-          <p className="text-white/25 text-xs tracking-[0.3em] mb-6">주요 기능</p>
+          <p className="text-slate-400 dark:text-white/25 text-xs tracking-[0.3em] mb-6">주요 기능</p>
           <div className="grid md:grid-cols-2 gap-3">
             {FEATURES.map(({ icon, title, desc, color }) => (
               <div
                 key={title}
                 className="
-                  group relative rounded-2xl border border-white/[0.06]
-                  bg-white/[0.02] p-6 overflow-hidden
-                  hover:-translate-y-0.5 hover:border-white/[0.12]
-                  hover:bg-white/[0.04]
-                  hover:shadow-[0_8px_32px_rgba(0,0,0,0.3)]
+                  group relative rounded-2xl border border-slate-200/90
+                  bg-white/70 p-6 overflow-hidden
+                  hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white
+                  hover:shadow-[0_8px_32px_rgba(15,23,42,0.08)]
+                  dark:border-white/[0.06] dark:bg-white/[0.02]
+                  dark:hover:border-white/[0.12] dark:hover:bg-white/[0.04]
+                  dark:hover:shadow-[0_8px_32px_rgba(0,0,0,0.3)]
                   transition-all duration-200 cursor-default
                 "
               >
@@ -144,8 +146,8 @@ export default function WelcomePage() {
                   {icon}
                 </div>
 
-                <h3 className="text-white text-sm font-bold tracking-wide mb-2">{title}</h3>
-                <p className="text-white/30 text-xs leading-relaxed">{desc}</p>
+                <h3 className="text-slate-900 dark:text-white text-sm font-bold tracking-wide mb-2">{title}</h3>
+                <p className="text-slate-600 dark:text-white/30 text-xs leading-relaxed">{desc}</p>
               </div>
             ))}
           </div>
@@ -153,13 +155,13 @@ export default function WelcomePage() {
 
         {/* ── 알고리즘 섹션 ── */}
         <section className="pb-16">
-          <div className="relative rounded-2xl border border-white/[0.06] bg-[#060a14] p-8 overflow-hidden">
+          <div className="relative rounded-2xl border border-slate-200/90 bg-slate-50 dark:border-white/[0.06] dark:bg-[#060a14] p-8 overflow-hidden">
             {/* 배경 장식 */}
             <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#4ade80]/20 to-transparent" />
             <div className="absolute -right-16 -bottom-16 w-48 h-48 rounded-full bg-[#4ade80]/[0.03] blur-2xl pointer-events-none" />
 
             {/* 라벨 */}
-            <span className="inline-flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-full px-3 py-1 text-[10px] text-white/30 tracking-widest mb-6">
+            <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-full px-3 py-1 text-[10px] text-slate-500 tracking-widest mb-6 dark:bg-white/5 dark:border-white/10 dark:text-white/30">
               <span className="w-1 h-1 rounded-full bg-[#4ade80]/50" />
               알고리즘
             </span>
@@ -168,18 +170,18 @@ export default function WelcomePage() {
             <div className="font-mono text-center py-4">
               <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm md:text-base">
                 <span className="text-[#4ade80] font-bold">Total_Cost</span>
-                <span className="text-white/30">=</span>
-                <span className="text-white/60">Distance</span>
-                <span className="text-white/30">×</span>
-                <span className="text-white/60">(1 + Σ</span>
+                <span className="text-slate-400 dark:text-white/30">=</span>
+                <span className="text-slate-700 dark:text-white/60">Distance</span>
+                <span className="text-slate-400 dark:text-white/30">×</span>
+                <span className="text-slate-700 dark:text-white/60">(1 + Σ</span>
                 <span className="text-[#60a5fa]">Feature_Penalty</span>
-                <span className="text-white/30">×</span>
+                <span className="text-slate-400 dark:text-white/30">×</span>
                 <span className="text-[#f472b6]">Intensity</span>
-                <span className="text-white/60">)</span>
+                <span className="text-slate-700 dark:text-white/60">)</span>
               </div>
             </div>
 
-            <p className="text-white/20 text-xs text-center mt-4 leading-relaxed">
+            <p className="text-slate-500 dark:text-white/20 text-xs text-center mt-4 leading-relaxed">
               선택한 회피 강도가 높을수록 해당 간선의 비용이 최대 5배까지 상승합니다
             </p>
           </div>

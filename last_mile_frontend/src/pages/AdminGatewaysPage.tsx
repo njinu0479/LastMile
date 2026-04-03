@@ -209,14 +209,18 @@ export default function AdminGatewaysPage() {
 
   return (
     <div className="h-screen flex flex-col md:flex-row bg-[hsl(var(--background))]">
-      <aside className="w-full md:w-96 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto">
-        <div className="p-6 border-b border-white/5">
-          <h2 className="text-white/60 text-xs tracking-[0.3em] mb-1">지름길 승인 대시보드</h2>
-          <p className="text-white/20 text-[10px]">대기 제보를 확인하고 승인/거절할 수 있습니다</p>
+      <aside className="w-full md:w-96 flex-shrink-0 flex flex-col border-r border-slate-200/90 dark:border-white/10 overflow-y-auto">
+        <div className="p-6 border-b border-slate-200/70 dark:border-white/5">
+          <h2 className="text-slate-500 dark:text-white/60 text-xs tracking-[0.3em] mb-1">
+            지름길 승인 대시보드
+          </h2>
+          <p className="text-slate-500 dark:text-white/20 text-[10px]">
+            대기 제보를 확인하고 승인/거절할 수 있습니다
+          </p>
         </div>
 
-        <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
-          <span className="text-white/30 text-[10px] tracking-widest">
+        <div className="px-6 py-4 border-b border-slate-200/70 dark:border-white/5 flex items-center justify-between">
+          <span className="text-slate-500 dark:text-white/30 text-[10px] tracking-widest">
             {statusFilter === "pending"
               ? `대기 중 ${pendingList.filter((p) => p.status === "pending").length}건`
               : statusFilter === "all"
@@ -244,7 +248,7 @@ export default function AdminGatewaysPage() {
             </div>
             <button
               onClick={loadPending}
-              className="text-white/20 text-[10px] hover:text-white/50 transition-all"
+              className="text-slate-500 hover:text-slate-800 dark:text-white/20 dark:hover:text-white/50 text-[10px] transition-all"
             >
               새로고침 ↺
             </button>
@@ -253,7 +257,7 @@ export default function AdminGatewaysPage() {
 
         {listLoading ? (
           <div className="flex-1 flex items-center justify-center">
-            <div className="w-6 h-6 border-2 border-white/10 border-t-[#4ade80]/60 rounded-full animate-spin" />
+            <div className="w-6 h-6 border-2 border-slate-200 border-t-[#4ade80]/60 dark:border-white/10 rounded-full animate-spin" />
           </div>
         ) : listError ? (
           <div className="flex-1 flex items-center justify-center p-6">
@@ -263,7 +267,7 @@ export default function AdminGatewaysPage() {
           </div>
         ) : pendingList.length === 0 ? (
           <div className="flex-1 flex items-center justify-center">
-            <p className="text-white/20 text-xs">대기 중인 제보가 없습니다</p>
+            <p className="text-slate-500 dark:text-white/20 text-xs">대기 중인 제보가 없습니다</p>
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
@@ -273,12 +277,14 @@ export default function AdminGatewaysPage() {
                 onClick={() => setSelectedId(gw.id)}
                 className={`text-left border rounded-xl p-4 transition-all ${
                   selectedId === gw.id
-                    ? "border-[#4ade80]/30 bg-[#4ade80]/[0.04]"
-                    : "border-white/5 bg-white/[0.02] hover:border-white/10"
+                    ? "border-[#4ade80]/30 bg-[#4ade80]/[0.08] dark:bg-[#4ade80]/[0.04]"
+                    : "border-slate-200 bg-slate-50 hover:border-slate-300 dark:border-white/5 dark:bg-white/[0.02] dark:hover:border-white/10"
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-white/70 text-xs">{GATEWAY_LABEL[gw.type] ?? gw.type}</span>
+                  <span className="text-slate-800 dark:text-white/70 text-xs">
+                    {GATEWAY_LABEL[gw.type] ?? gw.type}
+                  </span>
                   <span
                     className={`text-[10px] px-2 py-0.5 rounded border ${
                       gw.status === "pending"
@@ -295,19 +301,21 @@ export default function AdminGatewaysPage() {
                         : "거절됨"}
                   </span>
                 </div>
-                <div className="text-white/30 text-[10px] font-mono">
+                <div className="text-slate-500 dark:text-white/30 text-[10px] font-mono">
                   {gw.lat.toFixed(5)}, {gw.lng.toFixed(5)}
                 </div>
                 {typeof gw.properties?.["remark"] === "string" &&
                   (gw.properties["remark"] as string).trim() !== "" && (
-                    <div className="mt-2 text-white/45 text-[10px]">
+                    <div className="mt-2 text-slate-600 dark:text-white/45 text-[10px]">
                       비고: {String(gw.properties["remark"])}
                     </div>
                   )}
                 {gw.status !== "pending" && gw.decision_reason && (
-                  <div className="mt-1 text-white/45 text-[10px]">사유: {gw.decision_reason}</div>
+                  <div className="mt-1 text-slate-600 dark:text-white/45 text-[10px]">
+                    사유: {gw.decision_reason}
+                  </div>
                 )}
-                <div className="mt-2 text-white/25 text-[10px] flex flex-wrap gap-x-3 gap-y-1">
+                <div className="mt-2 text-slate-500 dark:text-white/25 text-[10px] flex flex-wrap gap-x-3 gap-y-1">
                   {gw.created_at && (
                     <span>생성 {new Date(gw.created_at).toLocaleString("ko-KR")}</span>
                   )}
@@ -323,16 +331,18 @@ export default function AdminGatewaysPage() {
           </div>
         )}
 
-        <div className="p-6 border-t border-white/10">
+        <div className="p-6 border-t border-slate-200/90 dark:border-white/10">
           <Card>
             <CardContent className="p-4 flex flex-col gap-3">
-              <Label className="text-white/30 text-[10px] tracking-widest">사유 (선택)</Label>
+              <Label className="text-slate-500 dark:text-white/30 text-[10px] tracking-widest">
+                사유 (선택)
+              </Label>
               <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="거절 사유 또는 비고를 입력"
                 rows={3}
-                className="bg-white/[0.02] border-white/10 text-white placeholder:text-white/20"
+                className="bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 dark:bg-white/[0.02] dark:border-white/10 dark:text-white dark:placeholder:text-white/20"
               />
               <div className="flex gap-2">
                 <Button
@@ -363,7 +373,7 @@ export default function AdminGatewaysPage() {
       <div className="flex-1 relative">
         <div ref={mapRef} className="w-full h-full" />
         {!selected && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-sm text-white/50 text-xs px-4 py-2 rounded-full border border-white/10">
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900/85 backdrop-blur-sm text-white text-xs px-4 py-2 rounded-full border border-slate-600 dark:bg-black/60 dark:border-white/10">
             왼쪽 목록에서 제보를 선택하세요
           </div>
         )}

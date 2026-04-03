@@ -1,6 +1,19 @@
 <!doctype html>
-<html lang="ko" class="dark">
+<html lang="ko">
   <head>
+    <script>
+      (function () {
+        try {
+          var k = "lastmile-theme";
+          var t = localStorage.getItem(k);
+          var d = document.documentElement;
+          if (t === "light") d.classList.remove("dark");
+          else d.classList.add("dark");
+        } catch (e) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Last Mile</title>

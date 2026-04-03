@@ -155,8 +155,8 @@ export const RegionQueryControls = forwardRef<RegionQueryControlsHandle, Props>(
 
     return (
       <div className="flex flex-col gap-3">
-        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 md:p-4 space-y-3">
-          <p className="text-[11px] text-white/45 leading-relaxed">
+        <div className="rounded-xl border border-slate-200/90 bg-slate-50/90 p-3 md:p-4 space-y-3 dark:border-white/10 dark:bg-white/[0.02]">
+          <p className="text-[11px] text-slate-600 dark:text-white/45 leading-relaxed">
             <span className="text-[#4ade80]/90 font-medium">빠른 조회</span>: 중심 위·경도와 반경만
             정한 뒤 조회하면 됩니다. 아래 칩으로 반경을 고를 수 있고,{" "}
             {mapRef && onPickCenterOnMapChange ? (
@@ -171,7 +171,7 @@ export const RegionQueryControls = forwardRef<RegionQueryControlsHandle, Props>(
               <Button
                 type="button"
                 variant="outline"
-                className="h-8 border-white/20 bg-white/5 text-white/90 hover:bg-white/10 text-xs"
+                className="h-8 border-slate-200 bg-white text-slate-800 hover:bg-slate-50 text-xs dark:border-white/20 dark:bg-white/5 dark:text-white/90 dark:hover:bg-white/10"
                 disabled={loading || !mapReady || pickCenterOnMap}
                 onClick={() => onPickCenterOnMapChange(true)}
                 title={!mapReady ? "지도가 준비된 뒤 사용할 수 있습니다" : undefined}
@@ -186,7 +186,7 @@ export const RegionQueryControls = forwardRef<RegionQueryControlsHandle, Props>(
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-8 text-[11px] text-white/45 hover:text-white/80"
+                    className="h-8 text-[11px] text-slate-500 hover:text-slate-900 dark:text-white/45 dark:hover:text-white/80"
                     onClick={() => onPickCenterOnMapChange(false)}
                   >
                     취소
@@ -205,7 +205,7 @@ export const RegionQueryControls = forwardRef<RegionQueryControlsHandle, Props>(
                   setRadiusKm(String(km));
                   setEditSource("center");
                 }}
-                className="text-[11px] px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white/90 transition-colors"
+                className="text-[11px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors dark:border-white/15 dark:bg-white/5 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white/90"
               >
                 반경 {label}
               </button>
@@ -239,8 +239,8 @@ export const RegionQueryControls = forwardRef<RegionQueryControlsHandle, Props>(
             />
           </div>
 
-          <details className="group border border-white/10 rounded-lg bg-black/20">
-            <summary className="cursor-pointer select-none text-[11px] text-white/50 px-3 py-2 hover:text-white/70">
+          <details className="group border border-slate-200 rounded-lg bg-slate-100/80 dark:border-white/10 dark:bg-black/20">
+            <summary className="cursor-pointer select-none text-[11px] text-slate-600 px-3 py-2 hover:text-slate-900 dark:text-white/50 dark:hover:text-white/70">
               고급: 남서·북동 모서리 직접 입력 (min/max 위·경도)
             </summary>
             <div className="px-3 pb-3 pt-1 grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -285,7 +285,7 @@ export const RegionQueryControls = forwardRef<RegionQueryControlsHandle, Props>(
             <Button
               type="button"
               variant="outline"
-              className="h-9 border-white/20 bg-white/5 text-white/90 hover:bg-white/10"
+              className="h-9 border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-white/20 dark:bg-white/5 dark:text-white/90 dark:hover:bg-white/10"
               onClick={() => applyMapBounds()}
               disabled={loading || !mapReady}
               title={!mapReady ? "지도가 준비된 뒤 사용할 수 있습니다" : undefined}
@@ -316,11 +316,11 @@ function Field({
 }) {
   return (
     <div>
-      <Label className="text-[10px] text-white/40">{label}</Label>
+      <Label className="text-[10px] text-slate-500 dark:text-white/40">{label}</Label>
       <Input
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 text-xs bg-white/5 border-white/10 font-mono"
+        className="h-9 text-xs bg-white border-slate-200 font-mono dark:bg-white/5 dark:border-white/10"
       />
     </div>
   );

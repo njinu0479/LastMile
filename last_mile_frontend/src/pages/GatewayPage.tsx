@@ -275,11 +275,11 @@ export default function GatewayPage() {
       "
     >
       {/* ── 좌측 패널 ── */}
-      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto max-md:max-h-[42vh]">
+      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-slate-200/90 dark:border-white/10 overflow-y-auto max-md:max-h-[42vh]">
         {/* 헤더 */}
-        <div className="p-6 border-b border-white/5">
-          <h2 className="text-white/60 text-xs tracking-[0.3em] mb-1">지름길 제보</h2>
-          <p className="text-white/20 text-[10px]">
+        <div className="p-6 border-b border-slate-200/70 dark:border-white/5">
+          <h2 className="text-slate-500 dark:text-white/60 text-xs tracking-[0.3em] mb-1">지름길 제보</h2>
+          <p className="text-slate-500 dark:text-white/20 text-[10px]">
             지도를 클릭해서 지름길이 꺾이는 지점을 포함해 여러 점으로 찍어주세요
           </p>
         </div>
@@ -288,15 +288,17 @@ export default function GatewayPage() {
           {/* 제보 제한/기록 */}
           <Card>
             <CardContent className="p-4 flex flex-col gap-2">
-              <div className="text-white/30 text-[10px] tracking-widest mb-1">제보 제한 / 기록</div>
+              <div className="text-slate-500 dark:text-white/30 text-[10px] tracking-widest mb-1">
+                제보 제한 / 기록
+              </div>
 
-              <div className="text-xs text-white/70 flex items-center justify-between">
+              <div className="text-xs text-slate-700 dark:text-white/70 flex items-center justify-between">
                 <span>대기 중</span>
                 <span className="font-mono">
                   {pendingCount === null ? "…" : `${pendingCount}/5`}
                 </span>
               </div>
-              <div className="text-white/20 text-[10px] leading-relaxed">
+              <div className="text-slate-500 dark:text-white/20 text-[10px] leading-relaxed">
                 승인/반려가 나면 자동으로 다시 제보할 수 있어요.
               </div>
 
@@ -311,7 +313,7 @@ export default function GatewayPage() {
                   [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 {myGateways.length === 0 ? (
-                  <p className="text-white/20 text-xs">아직 제보 기록이 없습니다.</p>
+                  <p className="text-slate-500 dark:text-white/20 text-xs">아직 제보 기록이 없습니다.</p>
                 ) : (
                   myGateways.slice(0, 8).map((gw) => {
                     const statusText =
@@ -349,34 +351,34 @@ export default function GatewayPage() {
                     return (
                       <button
                         key={gw.id}
-                        className="text-left border rounded-xl p-3 transition-all bg-white/[0.02] hover:bg-white/[0.03] border-white/5"
+                        className="text-left border rounded-xl p-3 transition-all bg-slate-50 hover:bg-slate-100 border-slate-200 dark:bg-white/[0.02] dark:hover:bg-white/[0.03] dark:border-white/5"
                         type="button"
                       >
                         <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-white/70 text-xs">
+                          <span className="text-slate-800 dark:text-white/70 text-xs">
                             {GATEWAY_TYPES.find((t) => t.value === gw.type)?.label ?? gw.type}
                           </span>
                           <span className={`text-[10px] px-2 py-0.5 rounded border ${statusClass}`}>
                             {statusText}
                           </span>
                         </div>
-                        <div className="text-white/30 text-[10px] font-mono">
+                        <div className="text-slate-500 dark:text-white/30 text-[10px] font-mono">
                           {gw.created_at
                             ? new Date(gw.created_at).toLocaleDateString("ko-KR")
                             : "—"}
                         </div>
                         {remarkText && (
-                          <div className="mt-1 text-white/45 text-[10px] truncate">
+                          <div className="mt-1 text-slate-600 dark:text-white/45 text-[10px] truncate">
                             비고: {remarkText}
                           </div>
                         )}
                         {gw.status !== "pending" && gw.decision_reason && (
-                          <div className="mt-1 text-white/45 text-[10px]">
+                          <div className="mt-1 text-slate-600 dark:text-white/45 text-[10px]">
                             사유: {gw.decision_reason}
                           </div>
                         )}
                         {coords.length > 0 && (
-                          <div className="mt-1 text-white/25 text-[10px] font-mono">
+                          <div className="mt-1 text-slate-500 dark:text-white/25 text-[10px] font-mono">
                             경로 점: {coords.length}개
                             <div className="mt-0.5">
                               시작: {coords[0]!.lat.toFixed(5)}, {coords[0]!.lng.toFixed(5)}
@@ -394,17 +396,23 @@ export default function GatewayPage() {
               </div>
 
               {myGateways.length > 8 && (
-                <div className="text-white/20 text-[10px] mt-1">최근 8개만 표시됩니다.</div>
+                <div className="text-slate-500 dark:text-white/20 text-[10px] mt-1">
+                  최근 8개만 표시됩니다.
+                </div>
               )}
 
-              {metaLoading && <div className="text-white/20 text-[10px]">업데이트 중…</div>}
+              {metaLoading && (
+                <div className="text-slate-500 dark:text-white/20 text-[10px]">업데이트 중…</div>
+              )}
             </CardContent>
           </Card>
 
           {/* 선택된 위치 */}
           <Card>
             <CardContent className="p-4">
-              <p className="text-white/30 text-[10px] tracking-widest mb-2">선택 위치</p>
+              <p className="text-slate-500 dark:text-white/30 text-[10px] tracking-widest mb-2">
+                선택 위치
+              </p>
               {pathPoints.length > 0 ? (
                 <div className="text-[#4ade80] text-xs font-mono">
                   <div>점 개수: {pathPoints.length}개</div>
@@ -417,7 +425,7 @@ export default function GatewayPage() {
                   </div>
                 </div>
               ) : (
-                <p className="text-white/20 text-xs">지도를 클릭해주세요</p>
+                <p className="text-slate-500 dark:text-white/20 text-xs">지도를 클릭해주세요</p>
               )}
             </CardContent>
           </Card>
@@ -425,7 +433,7 @@ export default function GatewayPage() {
           <div className="flex gap-2">
             <Button
               variant="outline"
-              className="flex-1 border-white/10 text-white/60 hover:bg-white/[0.04]"
+              className="flex-1 border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/[0.04]"
               disabled={pathPoints.length === 0}
               onClick={() => setPathPoints((prev) => prev.slice(0, -1))}
             >
@@ -433,7 +441,7 @@ export default function GatewayPage() {
             </Button>
             <Button
               variant="outline"
-              className="flex-1 border-white/10 text-white/60 hover:bg-white/[0.04]"
+              className="flex-1 border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/[0.04]"
               disabled={pathPoints.length === 0}
               onClick={() => setPathPoints([])}
             >
@@ -443,7 +451,9 @@ export default function GatewayPage() {
 
           {/* 유형 선택 */}
           <div>
-            <p className="text-white/30 text-[10px] tracking-widest mb-3">지름길 유형</p>
+            <p className="text-slate-500 dark:text-white/30 text-[10px] tracking-widest mb-3">
+              지름길 유형
+            </p>
             <div className="flex flex-col gap-2">
               {GATEWAY_TYPES.map(({ value, label, desc }) => (
                 <button
@@ -451,8 +461,8 @@ export default function GatewayPage() {
                   onClick={() => setGatewayType(value)}
                   className={`p-3 rounded-lg border text-left transition-all ${
                     gatewayType === value
-                      ? "border-[#4ade80]/40 bg-[#4ade80]/5 text-[#4ade80]"
-                      : "border-white/5 text-white/30 hover:border-white/10"
+                      ? "border-[#4ade80]/40 bg-[#4ade80]/5 text-[#15803d] dark:text-[#4ade80]"
+                      : "border-slate-200 text-slate-500 hover:border-slate-300 dark:border-white/5 dark:text-white/30 dark:hover:border-white/10"
                   }`}
                 >
                   <div className="text-xs font-bold mb-0.5">{label}</div>
@@ -464,7 +474,7 @@ export default function GatewayPage() {
 
           {/* 비고 */}
           <div>
-            <Label className="block text-white/30 text-[10px] tracking-widest mb-2">
+            <Label className="block text-slate-500 dark:text-white/30 text-[10px] tracking-widest mb-2">
               비고 (선택)
             </Label>
             <Textarea
@@ -472,9 +482,9 @@ export default function GatewayPage() {
               onChange={(e) => setRemark(e.target.value)}
               placeholder="ex) 실제로는 쪽문이 여기 있어요 / 평일만 열림 등"
               rows={3}
-              className="bg-white/[0.02] border-white/10 text-white placeholder:text-white/20"
+              className="bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 dark:bg-white/[0.02] dark:border-white/10 dark:text-white dark:placeholder:text-white/20"
             />
-            <p className="text-white/20 text-[10px] mt-2 leading-relaxed">
+            <p className="text-slate-500 dark:text-white/20 text-[10px] mt-2 leading-relaxed">
               비고와 승인/반려 사유는 관리자 대시보드에 함께 표시됩니다.
             </p>
           </div>
@@ -509,7 +519,7 @@ export default function GatewayPage() {
       <div className="relative w-full flex-1 min-h-0 max-md:min-h-[min(46dvh,420px)]">
         <div ref={mapRef} className="absolute inset-0 h-full w-full md:relative md:h-full" />
         {pathPoints.length === 0 && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-sm text-white/50 text-xs px-4 py-2 rounded-full border border-white/10">
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900/85 backdrop-blur-sm text-white text-xs px-4 py-2 rounded-full border border-slate-600 dark:bg-black/60 dark:border-white/10">
             지도를 클릭해서 경로 점을 2개 이상 찍어주세요
           </div>
         )}

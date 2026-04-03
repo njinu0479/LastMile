@@ -1,6 +1,8 @@
 // src/components/Layout.tsx
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
+import { Moon, Sun } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
+import { useTheme } from "../theme/ThemeProvider";
 import { Button } from "./ui/button";
 import { Separator } from "./ui/separator";
 
@@ -29,6 +31,7 @@ function getPageTitle(pathname: string) {
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const { theme, toggle } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -44,15 +47,16 @@ export default function Layout() {
       <aside className="
         hidden md:flex
         w-60 flex-shrink-0 flex-col
-        bg-gradient-to-b from-[#080c18] to-[#060a14]
-        border-r border-white/10
+        bg-gradient-to-b from-slate-100 to-slate-200/90
+        dark:from-[#080c18] dark:to-[#060a14]
+        border-r border-slate-200/90 dark:border-white/10
         relative
       ">
         {/* 사이드바 상단 글로우 */}
         <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#4ade80]/30 to-transparent" />
 
         {/* 로고 영역 */}
-        <div className="h-16 flex items-center px-5 border-b border-white/10 gap-3">
+        <div className="h-16 flex items-center px-5 border-b border-slate-200/90 dark:border-white/10 gap-3">
           <div className="relative flex items-center justify-center w-7 h-7">
             <div className="absolute inset-0 rounded-md bg-[#4ade80]/10 blur-sm" />
             <span className="relative text-[#4ade80] text-lg">◈</span>
@@ -78,8 +82,8 @@ export default function Layout() {
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
                   isActive
-                    ? "bg-[#4ade80]/10 text-[#4ade80]"
-                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                    ? "bg-[#4ade80]/10 text-[#16a34a] dark:text-[#4ade80]"
+                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-white/30 dark:hover:text-white/70 dark:hover:bg-white/[0.04]"
                 }`
               }
             >
@@ -109,8 +113,8 @@ export default function Layout() {
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 mt-2 ${
                   isActive
-                    ? "bg-[#fbbf24]/10 text-[#fbbf24]"
-                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                    ? "bg-[#fbbf24]/10 text-[#b45309] dark:text-[#fbbf24]"
+                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-white/30 dark:hover:text-white/70 dark:hover:bg-white/[0.04]"
                 }`
               }
             >
@@ -136,8 +140,8 @@ export default function Layout() {
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
                   isActive
-                    ? "bg-[#38bdf8]/10 text-[#38bdf8]"
-                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                    ? "bg-sky-500/10 text-sky-700 dark:bg-[#38bdf8]/10 dark:text-[#38bdf8]"
+                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-white/30 dark:hover:text-white/70 dark:hover:bg-white/[0.04]"
                 }`
               }
             >
@@ -163,8 +167,8 @@ export default function Layout() {
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
                   isActive
-                    ? "bg-[#a78bfa]/10 text-[#a78bfa]"
-                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                    ? "bg-violet-500/10 text-violet-700 dark:bg-[#a78bfa]/10 dark:text-[#a78bfa]"
+                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-white/30 dark:hover:text-white/70 dark:hover:bg-white/[0.04]"
                 }`
               }
             >
@@ -190,8 +194,8 @@ export default function Layout() {
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
                   isActive
-                    ? "bg-[#94a3b8]/10 text-[#94a3b8]"
-                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                    ? "bg-slate-400/15 text-slate-700 dark:bg-[#94a3b8]/10 dark:text-[#94a3b8]"
+                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-white/30 dark:hover:text-white/70 dark:hover:bg-white/[0.04]"
                 }`
               }
             >
@@ -217,8 +221,8 @@ export default function Layout() {
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
                   isActive
-                    ? "bg-[#f472b6]/10 text-[#f472b6]"
-                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                    ? "bg-pink-500/10 text-pink-700 dark:bg-[#f472b6]/10 dark:text-[#f472b6]"
+                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-white/30 dark:hover:text-white/70 dark:hover:bg-white/[0.04]"
                 }`
               }
             >
@@ -244,9 +248,9 @@ export default function Layout() {
         </nav>
 
         {/* 하단 유저 영역 */}
-        <div className="p-3 border-t border-white/10">
+        <div className="p-3 border-t border-slate-200/90 dark:border-white/10">
           {/* 유저 정보 */}
-          <div className="flex items-center gap-3 px-3 py-2.5 mb-1 rounded-lg bg-white/[0.02]">
+          <div className="flex items-center gap-3 px-3 py-2.5 mb-1 rounded-lg bg-slate-200/50 dark:bg-white/[0.02]">
             {/* 아바타 */}
             <div className="relative flex-shrink-0">
               <div className="w-7 h-7 rounded-full bg-[#4ade80]/15 border border-[#4ade80]/25 flex items-center justify-center">
@@ -254,10 +258,10 @@ export default function Layout() {
                   {getInitials(user?.email)}
                 </span>
               </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#4ade80] border border-[#080c18]" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#4ade80] border border-white dark:border-[#080c18]" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-white/50 text-xs truncate">{user?.email}</p>
+              <p className="text-slate-600 dark:text-white/50 text-xs truncate">{user?.email}</p>
               {user?.role === "admin" && (
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] tracking-widest font-bold bg-[#fbbf24]/10 text-[#fbbf24] border border-[#fbbf24]/20">
                   ADMIN
@@ -266,10 +270,10 @@ export default function Layout() {
             </div>
           </div>
 
-          <Separator className="my-2 bg-white/10" />
+          <Separator className="my-2 bg-slate-200 dark:bg-white/10" />
           <Button
             variant="ghost"
-            className="w-full justify-start gap-3 text-white/25 hover:text-red-400 hover:bg-red-500/[0.07]"
+            className="w-full justify-start gap-3 text-slate-400 hover:text-red-600 dark:text-white/25 dark:hover:text-red-400 dark:hover:bg-red-500/[0.07]"
             onClick={handleLogout}
           >
             <span className="text-base w-5 text-center">⊗</span>
@@ -284,19 +288,33 @@ export default function Layout() {
         {/* 상단 헤더 바 */}
         <header className="
           h-14 flex-shrink-0
-          flex items-center justify-between
-          px-6 border-b border-white/10
-          bg-[#080c18]/60 backdrop-blur-sm
+          flex items-center justify-between gap-3
+          px-6 border-b border-slate-200/90 dark:border-white/10
+          bg-white/75 dark:bg-[#080c18]/60 backdrop-blur-sm
         ">
-          <div className="flex items-center gap-2 text-xs text-white/25 tracking-widest">
-            <span className="text-[#4ade80]/50">LAST MILE</span>
-            <span>/</span>
-            <span className="text-white/50">{getPageTitle(location.pathname)}</span>
+          <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-white/25 tracking-widest min-w-0">
+            <span className="text-[#16a34a]/80 dark:text-[#4ade80]/50 shrink-0">LAST MILE</span>
+            <span className="shrink-0">/</span>
+            <span className="text-slate-600 dark:text-white/50 truncate">{getPageTitle(location.pathname)}</span>
           </div>
           {/* 모바일 로고 */}
-          <span className="md:hidden text-[#4ade80] font-bold tracking-[0.2em] text-sm">LAST MILE</span>
-          <div className="text-white/15 text-xs font-mono">
-            {new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}
+          <span className="md:hidden text-[#16a34a] dark:text-[#4ade80] font-bold tracking-[0.2em] text-sm shrink-0">
+            LAST MILE
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-slate-500 hover:text-slate-900 dark:text-white/40 dark:hover:text-white"
+              onClick={toggle}
+              aria-label={theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환"}
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+            <div className="text-slate-400 dark:text-white/15 text-xs font-mono tabular-nums">
+              {new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}
+            </div>
           </div>
         </header>
 
@@ -304,7 +322,7 @@ export default function Layout() {
         <main className="flex flex-1 flex-col overflow-auto relative min-h-0 pb-20 md:pb-0">
           {/* 배경 도트 패턴 */}
           <div
-            className="absolute inset-0 pointer-events-none opacity-[0.025]"
+            className="absolute inset-0 pointer-events-none opacity-[0.07] dark:opacity-[0.025]"
             style={{
               backgroundImage: "radial-gradient(circle, #4ade80 1px, transparent 1px)",
               backgroundSize: "28px 28px",
@@ -319,8 +337,8 @@ export default function Layout() {
       {/* ── 하단 네비게이션 (모바일) ── */}
       <nav className="
         md:hidden fixed bottom-0 left-0 right-0 z-50
-        bg-[#080c18]/95 backdrop-blur-md
-        border-t border-white/10
+        bg-slate-50/95 dark:bg-[#080c18]/95 backdrop-blur-md
+        border-t border-slate-200/90 dark:border-white/10
         flex items-center justify-around
         px-2 pb-safe
       ">
@@ -330,7 +348,7 @@ export default function Layout() {
             to={to}
             className={({ isActive }) =>
               `flex flex-col items-center gap-1 px-4 py-3 text-center transition-all duration-200 ${
-                isActive ? "text-[#4ade80]" : "text-white/30"
+                isActive ? "text-[#16a34a] dark:text-[#4ade80]" : "text-slate-400 dark:text-white/30"
               }`
             }
           >

@@ -50,7 +50,20 @@ const WEIGHT_CONFIGS: WeightConfig[] = [
 ];
 
 const LEVEL_LABELS = ["OFF", "하", "중", "상"];
-const LEVEL_COLORS = ["text-white/20", "text-[#4ade80]/60", "text-[#4ade80]", "text-[#86efac]"];
+const LEVEL_COLORS = [
+  "text-slate-400 dark:text-white/20",
+  "text-[#4ade80]/60",
+  "text-[#16a34a] dark:text-[#4ade80]",
+  "text-[#22c55e] dark:text-[#86efac]",
+];
+
+const DEFAULT_STRIDE_METERS = 0.75; // 성인 평균 보폭(대략)
+
+function estimateSteps(distanceMeters: number, strideMeters = DEFAULT_STRIDE_METERS): number {
+  if (!Number.isFinite(distanceMeters) || distanceMeters <= 0) return 0;
+  if (!Number.isFinite(strideMeters) || strideMeters <= 0) return 0;
+  return Math.round(distanceMeters / strideMeters);
+}
 
 const ROUTE_TYPES: Pick<RouteResult, "type" | "label" | "color">[] = [
   { type: "fastest", label: "최단 경로", color: "#3b82f6" }, // 파란색
@@ -794,9 +807,9 @@ export default function RoutePage() {
       "
     >
       {/* ── 좌측 패널 ── */}
-      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto max-md:max-h-[42vh]">
-        <div className="p-6 border-b border-white/5">
-          <h2 className="text-white/60 text-xs tracking-[0.3em] mb-4">경로 찾기</h2>
+      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-slate-200/90 dark:border-white/10 overflow-y-auto max-md:max-h-[42vh]">
+        <div className="p-6 border-b border-slate-200/70 dark:border-white/5">
+          <h2 className="text-slate-500 dark:text-white/60 text-xs tracking-[0.3em] mb-4">경로 찾기</h2>
 
           {/* 출발지 검색 */}
           <SearchField
@@ -849,7 +862,7 @@ export default function RoutePage() {
               className={
                 mapPickMode === "origin"
                   ? "text-xs"
-                  : "text-xs border-white/15 bg-transparent text-white/65 hover:bg-white/[0.06]"
+                  : "text-xs border-slate-300 bg-transparent text-slate-600 hover:bg-slate-100 dark:border-white/15 dark:text-white/65 dark:hover:bg-white/[0.06]"
               }
               onClick={() => setMapPickMode((m) => (m === "origin" ? "none" : "origin"))}
             >
@@ -863,23 +876,23 @@ export default function RoutePage() {
               className={
                 mapPickMode === "destination"
                   ? "text-xs"
-                  : "text-xs border-white/15 bg-transparent text-white/65 hover:bg-white/[0.06]"
+                  : "text-xs border-slate-300 bg-transparent text-slate-600 hover:bg-slate-100 dark:border-white/15 dark:text-white/65 dark:hover:bg-white/[0.06]"
               }
               onClick={() => setMapPickMode((m) => (m === "destination" ? "none" : "destination"))}
             >
               도착지 · 지도에서 찍기
             </Button>
           </div>
-          <p className="text-white/25 text-[10px] mt-2 leading-relaxed">
+          <p className="text-slate-500 dark:text-white/25 text-[10px] mt-2 leading-relaxed">
             버튼을 켠 뒤 지도를 탭하면 해당 위치의 주소가 출발/도착란에 들어갑니다. 다시 누르면 선택
             모드가 꺼집니다.
           </p>
         </div>
 
         {/* 가중치 슬라이더 */}
-        <div className="p-6 border-b border-white/5">
-          <p className="text-white/30 text-xs tracking-widest mb-1">회피 / 선호 강도</p>
-          <p className="text-white/20 text-[10px] mb-3 leading-relaxed">
+        <div className="p-6 border-b border-slate-200/70 dark:border-white/5">
+          <p className="text-slate-600 dark:text-white/30 text-xs tracking-widest mb-1">회피 / 선호 강도</p>
+          <p className="text-slate-500 dark:text-white/20 text-[10px] mb-3 leading-relaxed">
             경로를 이미 찾은 뒤에는 슬라이더를 바꾸면 잠시 후 자동으로 다시 계산됩니다. 이때
             슬라이더 값은 “커스텀 경로”에만 반영되며, 최단/균형/안심은 기본 로직을 유지합니다.
             구간에 계단/경사 데이터가 거의 없으면 선이 비슷해 보일 수 있습니다.
@@ -889,8 +902,8 @@ export default function RoutePage() {
               <div key={key}>
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-white/40 text-xs">{icon}</span>
-                    <span className="text-white/70 text-xs">{label}</span>
+                    <span className="text-slate-400 dark:text-white/40 text-xs">{icon}</span>
+                    <span className="text-slate-700 dark:text-white/70 text-xs">{label}</span>
                   </div>
                   <span className={`text-xs font-bold ${LEVEL_COLORS[weights[key] ?? 0]}`}>
                     {LEVEL_LABELS[weights[key] ?? 0]}
@@ -903,7 +916,7 @@ export default function RoutePage() {
                   value={[weights[key] ?? 0]}
                   onValueChange={(v) => setWeights((prev) => ({ ...prev, [key]: v[0] ?? 0 }))}
                 />
-                <p className="text-white/20 text-[10px] mt-1">{desc}</p>
+                <p className="text-slate-500 dark:text-white/20 text-[10px] mt-1">{desc}</p>
               </div>
             ))}
           </div>
@@ -935,15 +948,18 @@ export default function RoutePage() {
         {/* 경로 결과 카드 */}
         {routes.length > 0 && (
           <div className="px-6 pb-6 flex flex-col gap-2">
-            <p className="text-white/30 text-xs tracking-widest mb-2">경로 결과</p>
+            <p className="text-slate-600 dark:text-white/30 text-xs tracking-widest mb-2">경로 결과</p>
+            <p className="text-slate-500 dark:text-white/25 text-[10px] -mt-2">
+              걸음 수는 거리 기반 추정(보폭 {DEFAULT_STRIDE_METERS}m 가정)
+            </p>
             {routes.map((route) => (
               <button
                 key={route.type}
                 onClick={() => setSelectedRoute(route)}
                 className={`w-full text-left ${
                   selectedRoute?.type === route.type
-                    ? "ring-1 ring-white/20"
-                    : "hover:ring-1 hover:ring-white/10"
+                    ? "ring-1 ring-slate-300 dark:ring-white/20"
+                    : "hover:ring-1 hover:ring-slate-200 dark:hover:ring-white/10"
                 }`}
               >
                 <Card className="p-4">
@@ -951,11 +967,14 @@ export default function RoutePage() {
                     <span className="text-xs font-bold" style={{ color: route.color }}>
                       {route.label}
                     </span>
-                    <span className="text-white/40 text-xs">{route.estimated_minutes}분</span>
+                    <span className="text-slate-500 dark:text-white/40 text-xs">{route.estimated_minutes}분</span>
                   </div>
-                  <div className="flex items-center gap-3 text-[10px] text-white/30">
+                  <div className="flex items-center gap-3 text-[10px] text-slate-500 dark:text-white/30">
                     <span>{(route.distance_meters / 1000).toFixed(2)} km</span>
                     <span>우회율 ×{route.detour_index?.toFixed(2) ?? "-"}</span>
+                    <span className="tabular-nums">
+                      걸음 수 ≈ {estimateSteps(route.distance_meters).toLocaleString()}걸음
+                    </span>
                   </div>
                 </Card>
               </button>
@@ -974,14 +993,14 @@ export default function RoutePage() {
         />
 
         {mapPickMode !== "none" && naverMapJsReady && (
-          <div className="pointer-events-none absolute left-1/2 top-3 z-[500] max-w-[min(92%,360px)] -translate-x-1/2 rounded-full border border-[#4ade80]/35 bg-[#0a0f1e]/92 px-4 py-2 text-center text-[11px] text-[#4ade80] shadow-lg backdrop-blur-sm">
+          <div className="pointer-events-none absolute left-1/2 top-3 z-[500] max-w-[min(92%,360px)] -translate-x-1/2 rounded-full border border-[#4ade80]/35 bg-white/95 text-[#15803d] dark:bg-[#0a0f1e]/92 dark:text-[#4ade80] px-4 py-2 text-center text-[11px] shadow-lg backdrop-blur-sm">
             {mapPickMode === "origin" ? "출발지" : "도착지"}를 지도에서 탭하세요
           </div>
         )}
 
         {geocodeBusy && (
           <div className="absolute inset-0 z-[400] flex items-center justify-center bg-black/25 backdrop-blur-[1px]">
-            <span className="rounded-lg border border-white/10 bg-[#0a0f1e]/90 px-4 py-2 text-white/80 text-xs">
+            <span className="rounded-lg border border-slate-200 bg-white/95 text-slate-700 dark:border-white/10 dark:bg-[#0a0f1e]/90 dark:text-white/80 px-4 py-2 text-xs">
               주소를 불러오는 중…
             </span>
           </div>
@@ -989,11 +1008,11 @@ export default function RoutePage() {
 
         {/* 지도 로드 전 안내 */}
         {typeof window.naver === "undefined" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#0a0f1e]/90">
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-100/95 dark:bg-[#0a0f1e]/90">
             <div className="text-center">
-              <div className="text-[#4ade80]/30 text-4xl mb-4">◈</div>
-              <p className="text-white/30 text-xs tracking-widest">네이버 지도를 불러오는 중...</p>
-              <p className="text-white/20 text-[10px] mt-2">
+              <div className="text-[#16a34a]/40 dark:text-[#4ade80]/30 text-4xl mb-4">◈</div>
+              <p className="text-slate-600 dark:text-white/30 text-xs tracking-widest">네이버 지도를 불러오는 중...</p>
+              <p className="text-slate-500 dark:text-white/20 text-[10px] mt-2">
                 VITE_NAVER_MAP_CLIENT_ID 환경변수를 설정해주세요
               </p>
             </div>
@@ -1025,27 +1044,31 @@ function SearchField({
 }) {
   return (
     <div className="relative">
-      <Label className="block text-white/30 text-[10px] tracking-widest mb-1.5">{label}</Label>
+      <Label className="block text-slate-500 dark:text-white/30 text-[10px] tracking-widest mb-1.5">{label}</Label>
       <div className="relative">
-        <span className="text-white/30 text-xs">{selected ? "◉" : "○"}</span>
+        <span className="text-slate-400 dark:text-white/30 text-xs">{selected ? "◉" : "○"}</span>
         <Input
           type="text"
           value={query}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={selected ? "border-[#4ade80]/40" : "border-white/10"}
+          className={
+            selected
+              ? "border-[#4ade80]/40 bg-white dark:bg-transparent"
+              : "border-slate-200 bg-white dark:border-white/10 dark:bg-transparent"
+          }
         />
       </div>
 
       {selected?.address?.trim() && selected.address.trim() !== query.trim() && (
-        <p className="mt-1.5 text-[10px] leading-snug text-white/45 pl-1 border-l-2 border-[#4ade80]/25 pl-2">
+        <p className="mt-1.5 text-[10px] leading-snug text-slate-500 dark:text-white/45 pl-1 border-l-2 border-[#4ade80]/25 pl-2">
           {selected.address}
         </p>
       )}
 
       {/* 검색 결과 드롭다운 */}
       {results.length > 0 && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-[#111827] border border-white/10 rounded-lg overflow-hidden shadow-xl">
+        <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xl dark:bg-[#111827] dark:border-white/10">
           {results.slice(0, 5).map((place, index) => (
             <button
               key={`${place.lat}-${place.lng}-${index}`}
@@ -1053,7 +1076,7 @@ function SearchField({
                 e.preventDefault(); // onBlur 발생 전에 선택 처리
                 onSelect(place);
               }}
-              className="w-full text-left px-4 py-3 text-xs text-white/60 hover:bg-white/5 hover:text-white transition-all border-b border-white/5 last:border-0"
+              className="w-full text-left px-4 py-3 text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all border-b border-slate-100 last:border-0 dark:text-white/60 dark:hover:bg-white/5 dark:hover:text-white dark:border-white/5"
             >
               <div className="flex flex-col gap-0.5">
                 <span>
@@ -1061,7 +1084,7 @@ function SearchField({
                   {place.name}
                 </span>
                 {place.address && (
-                  <span className="text-white/25 text-[10px] pl-5">{place.address}</span>
+                  <span className="text-slate-400 dark:text-white/25 text-[10px] pl-5">{place.address}</span>
                 )}
               </div>
             </button>

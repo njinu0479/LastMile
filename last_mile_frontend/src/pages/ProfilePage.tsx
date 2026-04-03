@@ -92,13 +92,13 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-full bg-[hsl(var(--background))] text-white p-6 md:p-10 max-w-2xl mx-auto">
+    <div className="min-h-full bg-[hsl(var(--background))] text-[hsl(var(--foreground))] p-6 md:p-10 max-w-2xl mx-auto">
       {/* 헤더 */}
       <div className="mb-8">
-        <p className="text-white/30 text-xs tracking-[0.3em] mb-1">내 정보</p>
-        <h1 className="text-white text-xl font-bold">{user?.email}</h1>
+        <p className="text-slate-500 dark:text-white/30 text-xs tracking-[0.3em] mb-1">내 정보</p>
+        <h1 className="text-slate-900 dark:text-white text-xl font-bold">{user?.email}</h1>
         <div className="flex items-center gap-2 mt-1">
-          <span className="text-white/30 text-xs">
+          <span className="text-slate-500 dark:text-white/30 text-xs">
             {USER_TYPE_OPTIONS.find((t) => t.value === user?.user_type)?.label ?? user?.user_type}
           </span>
           {user?.role === "admin" && (
@@ -141,7 +141,7 @@ export default function ProfilePage() {
 
                 {/* 보행 유형 변경 */}
                 <div className="mt-4">
-                  <p className="text-white/30 text-xs tracking-widest mb-3">보행 유형</p>
+                  <p className="text-slate-500 dark:text-white/30 text-xs tracking-widest mb-3">보행 유형</p>
                   <div className="grid grid-cols-3 gap-3">
                     {USER_TYPE_OPTIONS.map(({ value, label, icon, desc }) => (
                       <Card
@@ -153,18 +153,20 @@ export default function ProfilePage() {
                         <CardContent className="p-4 text-center">
                           <div
                             className={`text-xl mb-2 ${
-                              user?.user_type === value ? "text-[#4ade80]" : "text-white/20"
+                              user?.user_type === value
+                                ? "text-[#16a34a] dark:text-[#4ade80]"
+                                : "text-slate-300 dark:text-white/20"
                             }`}
                           >
                             {icon}
                           </div>
-                          <div className="text-xs font-bold mb-0.5">{label}</div>
-                          <div className="text-[10px] text-white/30">{desc}</div>
+                          <div className="text-xs font-bold mb-0.5 text-[hsl(var(--foreground))]">{label}</div>
+                          <div className="text-[10px] text-slate-500 dark:text-white/30">{desc}</div>
                         </CardContent>
                       </Card>
                     ))}
                   </div>
-                  <p className="text-white/20 text-[10px] mt-2">
+                  <p className="text-slate-500 dark:text-white/20 text-[10px] mt-2">
                     보행 유형 변경은 아직 지원되지 않습니다 (v2 예정)
                   </p>
                 </div>
@@ -177,7 +179,7 @@ export default function ProfilePage() {
           <Card>
             <CardContent className="p-6">
               <div className="flex flex-col gap-6">
-                <p className="text-white/30 text-xs">
+                <p className="text-slate-600 dark:text-white/30 text-xs">
                   기본 가중치를 설정하면 경로 찾기 시 자동으로 적용됩니다.
                 </p>
 
@@ -185,14 +187,14 @@ export default function ProfilePage() {
                   <div key={key}>
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
-                        <span className="text-white/40 text-sm">{icon}</span>
-                        <span className="text-white/80 text-sm">{label}</span>
+                        <span className="text-slate-400 dark:text-white/40 text-sm">{icon}</span>
+                        <span className="text-slate-800 dark:text-white/80 text-sm">{label}</span>
                       </div>
                       <span
                         className={`text-sm font-bold ${
                           localPrefs[key as keyof typeof localPrefs] === 0
-                            ? "text-white/20"
-                            : "text-[#4ade80]"
+                            ? "text-slate-400 dark:text-white/20"
+                            : "text-[#16a34a] dark:text-[#4ade80]"
                         }`}
                       >
                         {LEVEL_LABELS[localPrefs[key as keyof typeof localPrefs]]}
@@ -242,7 +244,7 @@ export default function ProfilePage() {
           <Card className="border-red-500/10 bg-red-500/[0.02]">
             <CardContent className="p-6">
               <h3 className="text-red-400 text-sm font-bold mb-2">회원 탈퇴</h3>
-              <p className="text-white/30 text-xs leading-relaxed mb-4">
+              <p className="text-slate-600 dark:text-white/30 text-xs leading-relaxed mb-4">
                 탈퇴 시 이메일 등 개인정보는 즉시 익명화되며 복구할 수 없습니다. 로그인 토큰도 모두
                 파기됩니다.
               </p>
@@ -270,7 +272,7 @@ export default function ProfilePage() {
             <DialogTitle className="text-red-400">정말 탈퇴하시겠습니까?</DialogTitle>
             <DialogDescription>
               이 작업은 되돌릴 수 없습니다. 확인하려면 아래에{" "}
-              <span className="text-white/70 font-bold">탈퇴합니다</span>를 입력해주세요.
+              <span className="text-slate-800 dark:text-white/70 font-bold">탈퇴합니다</span>를 입력해주세요.
             </DialogDescription>
           </DialogHeader>
 
@@ -279,14 +281,14 @@ export default function ProfilePage() {
               value={deleteConfirm}
               onChange={(e) => setDeleteConfirm(e.target.value)}
               placeholder="탈퇴합니다"
-              className="bg-white/[0.02] border-white/10 text-white placeholder:text-white/20 focus-visible:ring-red-500/40"
+              className="bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus-visible:ring-red-500/40 dark:bg-white/[0.02] dark:border-white/10 dark:text-white dark:placeholder:text-white/20"
             />
           </div>
 
           <DialogFooter className="mt-5">
             <Button
               variant="outline"
-              className="border-white/10 text-white/60 hover:bg-white/[0.04]"
+              className="border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/[0.04]"
               onClick={() => {
                 setShowDeleteModal(false);
                 setDeleteConfirm("");
@@ -313,9 +315,9 @@ export default function ProfilePage() {
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between py-3 border-b border-white/5">
-      <span className="text-white/30 text-xs tracking-widest">{label}</span>
-      <span className="text-white/70 text-xs">{value}</span>
+    <div className="flex items-center justify-between py-3 border-b border-slate-200/80 dark:border-white/5">
+      <span className="text-slate-500 dark:text-white/30 text-xs tracking-widest">{label}</span>
+      <span className="text-slate-800 dark:text-white/70 text-xs">{value}</span>
     </div>
   );
 }
