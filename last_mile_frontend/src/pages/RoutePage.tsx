@@ -9,7 +9,7 @@
 
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { navigationAPI, spatialAPI } from "../api/client";
-import { useAuth } from "../App";
+import { useAuth } from "../auth/AuthContext";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -43,25 +43,20 @@ interface WeightConfig {
 }
 
 const WEIGHT_CONFIGS: WeightConfig[] = [
-  { key: "stair_avoidance",  label: "계단 회피",   desc: "경사로 우선",      icon: "⊟" },
-  { key: "slope_avoidance",  label: "오르막 회피", desc: "평탄한 경로 우선", icon: "⊿" },
-  { key: "safety_priority",  label: "안심 경로",   desc: "가로등·CCTV 우선", icon: "◉" },
-  { key: "main_road_prefer", label: "대로 우선",   desc: "넓은 도로 우선",   icon: "◎" },
+  { key: "stair_avoidance", label: "계단 회피", desc: "경사로 우선", icon: "⊟" },
+  { key: "slope_avoidance", label: "오르막 회피", desc: "평탄한 경로 우선", icon: "⊿" },
+  { key: "safety_priority", label: "안심 경로", desc: "가로등·CCTV 우선", icon: "◉" },
+  { key: "main_road_prefer", label: "대로 우선", desc: "넓은 도로 우선", icon: "◎" },
 ];
 
 const LEVEL_LABELS = ["OFF", "하", "중", "상"];
-const LEVEL_COLORS = [
-  "text-white/20",
-  "text-[#4ade80]/60",
-  "text-[#4ade80]",
-  "text-[#86efac]",
-];
+const LEVEL_COLORS = ["text-white/20", "text-[#4ade80]/60", "text-[#4ade80]", "text-[#86efac]"];
 
 const ROUTE_TYPES: Pick<RouteResult, "type" | "label" | "color">[] = [
-  { type: "fastest",  label: "최단 경로",   color: "#3b82f6" }, // 파란색
-  { type: "balanced", label: "균형 경로",   color: "#22c55e" }, // 초록색
-  { type: "safe",     label: "안심 경로",   color: "#ec4899" }, // 분홍색
-  { type: "custom",   label: "커스텀 경로", color: "#f59e0b" }, // 주황색
+  { type: "fastest", label: "최단 경로", color: "#3b82f6" }, // 파란색
+  { type: "balanced", label: "균형 경로", color: "#22c55e" }, // 초록색
+  { type: "safe", label: "안심 경로", color: "#ec4899" }, // 분홍색
+  { type: "custom", label: "커스텀 경로", color: "#f59e0b" }, // 주황색
 ];
 
 // 경로 좌표를 보간해서 “곡선처럼” 보이게 만든다.
@@ -94,7 +89,7 @@ function decimateCoords(coords: [number, number][], maxVertices: number): [numbe
 function smoothRoute(
   coords: [number, number][],
   segmentsPerEdge = 5,
-  maxPoints = 900
+  maxPoints = 900,
 ): [number, number][] {
   if (coords.length < 3) return coords;
 
@@ -240,17 +235,17 @@ export default function RoutePage() {
   const destDebounceRef = useRef<number | null>(null);
 
   // 장소 검색
-  const [originQuery, setOriginQuery]       = useState("");
-  const [destQuery, setDestQuery]           = useState("");
-  const [origin, setOrigin]                 = useState<Place | null>(null);
-  const [destination, setDestination]       = useState<Place | null>(null);
-  const [originResults, setOriginResults]   = useState<Place[]>([]);
-  const [destResults, setDestResults]       = useState<Place[]>([]);
+  const [originQuery, setOriginQuery] = useState("");
+  const [destQuery, setDestQuery] = useState("");
+  const [origin, setOrigin] = useState<Place | null>(null);
+  const [destination, setDestination] = useState<Place | null>(null);
+  const [originResults, setOriginResults] = useState<Place[]>([]);
+  const [destResults, setDestResults] = useState<Place[]>([]);
 
   const [mapPickMode, setMapPickMode] = useState<"none" | "origin" | "destination">("none");
   const [geocodeBusy, setGeocodeBusy] = useState(false);
   const [naverMapJsReady, setNaverMapJsReady] = useState(
-    () => typeof window !== "undefined" && typeof window.naver !== "undefined"
+    () => typeof window !== "undefined" && typeof window.naver !== "undefined",
   );
 
   // 가중치
@@ -284,10 +279,10 @@ export default function RoutePage() {
   }, [preferences]);
 
   // 경로 결과
-  const [routes, setRoutes]         = useState<RouteResult[]>([]);
+  const [routes, setRoutes] = useState<RouteResult[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<RouteResult | null>(null);
-  const [loading, setLoading]       = useState(false);
-  const [error, setError]           = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   // 지도 ref
   const mapRef = useRef<HTMLDivElement>(null);
@@ -296,33 +291,33 @@ export default function RoutePage() {
   const startMarkerRef = useRef<naver.maps.Marker | null>(null);
   const endMarkerRef = useRef<naver.maps.Marker | null>(null);
 
-// ── 네이버 지도 초기화 ────────────────────────────────────────
-useEffect(() => {
-  if (naverMapRef.current) return;
+  // ── 네이버 지도 초기화 ────────────────────────────────────────
+  useEffect(() => {
+    if (naverMapRef.current) return;
 
-  const initMap = () => {
-    if (!mapRef.current || naverMapRef.current) return;
-    naverMapRef.current = new window.naver.maps.Map(mapRef.current, {
-      center: new window.naver.maps.LatLng(37.5665, 126.978),
-      zoom: 14,
-      mapTypeControl: false,
-      scaleControl: false,
-    });
-    setNaverMapJsReady(true);
-  };
+    const initMap = () => {
+      if (!mapRef.current || naverMapRef.current) return;
+      naverMapRef.current = new window.naver.maps.Map(mapRef.current, {
+        center: new window.naver.maps.LatLng(37.5665, 126.978),
+        zoom: 14,
+        mapTypeControl: false,
+        scaleControl: false,
+      });
+      setNaverMapJsReady(true);
+    };
 
-  if (typeof window.naver !== "undefined") {
-    initMap();
-  } else {
-    const interval = setInterval(() => {
-      if (typeof window.naver !== "undefined") {
-        clearInterval(interval);
-        initMap();
-      }
-    }, 100);
-    return () => clearInterval(interval);
-  }
-}, []);
+    if (typeof window.naver !== "undefined") {
+      initMap();
+    } else {
+      const interval = setInterval(() => {
+        if (typeof window.naver !== "undefined") {
+          clearInterval(interval);
+          initMap();
+        }
+      }, 100);
+      return () => clearInterval(interval);
+    }
+  }, []);
 
   // 지도에서 출발/도착 찍기
   useEffect(() => {
@@ -358,7 +353,7 @@ useEffect(() => {
             setGeocodeBusy(false);
           }
         })();
-      }
+      },
     );
 
     return () => {
@@ -458,19 +453,21 @@ useEffect(() => {
 
     // 선택된 경로(및 출발/도착지)가 한 눈에 보이도록 bounds에 맞춰 가운데 배치
     const map = naverMapRef.current;
-    const coordsForBounds =
-      selectedRoute?.coordinates?.length ? selectedRoute.coordinates : routes[0]?.coordinates;
+    const coordsForBounds = selectedRoute?.coordinates?.length
+      ? selectedRoute.coordinates
+      : routes[0]?.coordinates;
     if (map && coordsForBounds && coordsForBounds.length) {
       const bounds = new window.naver.maps.LatLngBounds(
         new window.naver.maps.LatLng(coordsForBounds[0]![0], coordsForBounds[0]![1]),
-        new window.naver.maps.LatLng(coordsForBounds[0]![0], coordsForBounds[0]![1])
+        new window.naver.maps.LatLng(coordsForBounds[0]![0], coordsForBounds[0]![1]),
       );
 
       for (const [lat, lng] of coordsForBounds) {
         bounds.extend(new window.naver.maps.LatLng(lat, lng));
       }
       if (origin) bounds.extend(new window.naver.maps.LatLng(origin.lat, origin.lng));
-      if (destination) bounds.extend(new window.naver.maps.LatLng(destination.lat, destination.lng));
+      if (destination)
+        bounds.extend(new window.naver.maps.LatLng(destination.lat, destination.lng));
 
       // Naver Maps는 버전에 따라 fitBounds의 padding 시그니처가 다를 수 있어
       // 가장 안전한 순서로 시도하고, 실패하면 panToBounds로 폴백한다.
@@ -487,7 +484,7 @@ useEffect(() => {
         }
       }
     }
-  }, [routes, selectedRoute]);
+  }, [routes, selectedRoute, origin, destination]);
 
   // ── 출발/목적지 라벨 마커 ─────────────────────────────────────
   useEffect(() => {
@@ -653,7 +650,7 @@ useEffect(() => {
               }
             }
             return { name: r.title, address: r.address, lat: r.lat, lng: r.lng };
-          })
+          }),
         );
         if (isOrigin) setOriginResults(places);
         else setDestResults(places);
@@ -691,23 +688,63 @@ useEffect(() => {
           { lat: origin.lat, lng: origin.lng },
           { lat: destination.lat, lng: destination.lng },
           baseWeights,
-          weights
+          weights,
         );
 
         if (seq !== routeReqSeq.current) return;
 
         const raw = data as unknown as {
-          shortest: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
-          balanced: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
-          safe: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
-          custom: { path: { lat: number; lng: number }[]; total_distance_meters: number; detour_index: number };
+          shortest: {
+            path: { lat: number; lng: number }[];
+            total_distance_meters: number;
+            detour_index: number;
+          };
+          balanced: {
+            path: { lat: number; lng: number }[];
+            total_distance_meters: number;
+            detour_index: number;
+          };
+          safe: {
+            path: { lat: number; lng: number }[];
+            total_distance_meters: number;
+            detour_index: number;
+          };
+          custom: {
+            path: { lat: number; lng: number }[];
+            total_distance_meters: number;
+            detour_index: number;
+          };
         };
 
         const enriched: RouteResult[] = [
-          { ...ROUTE_TYPES[0], coordinates: raw.shortest.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.shortest.total_distance_meters, detour_index: raw.shortest.detour_index, estimated_minutes: Math.ceil(raw.shortest.total_distance_meters / 67) },
-          { ...ROUTE_TYPES[1], coordinates: raw.balanced.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.balanced.total_distance_meters, detour_index: raw.balanced.detour_index, estimated_minutes: Math.ceil(raw.balanced.total_distance_meters / 67) },
-          { ...ROUTE_TYPES[2], coordinates: raw.safe.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.safe.total_distance_meters, detour_index: raw.safe.detour_index, estimated_minutes: Math.ceil(raw.safe.total_distance_meters / 67) },
-          { ...ROUTE_TYPES[3], coordinates: raw.custom.path.map((p) => [p.lat, p.lng] as [number, number]), distance_meters: raw.custom.total_distance_meters, detour_index: raw.custom.detour_index, estimated_minutes: Math.ceil(raw.custom.total_distance_meters / 67) },
+          {
+            ...ROUTE_TYPES[0],
+            coordinates: raw.shortest.path.map((p) => [p.lat, p.lng] as [number, number]),
+            distance_meters: raw.shortest.total_distance_meters,
+            detour_index: raw.shortest.detour_index,
+            estimated_minutes: Math.ceil(raw.shortest.total_distance_meters / 67),
+          },
+          {
+            ...ROUTE_TYPES[1],
+            coordinates: raw.balanced.path.map((p) => [p.lat, p.lng] as [number, number]),
+            distance_meters: raw.balanced.total_distance_meters,
+            detour_index: raw.balanced.detour_index,
+            estimated_minutes: Math.ceil(raw.balanced.total_distance_meters / 67),
+          },
+          {
+            ...ROUTE_TYPES[2],
+            coordinates: raw.safe.path.map((p) => [p.lat, p.lng] as [number, number]),
+            distance_meters: raw.safe.total_distance_meters,
+            detour_index: raw.safe.detour_index,
+            estimated_minutes: Math.ceil(raw.safe.total_distance_meters / 67),
+          },
+          {
+            ...ROUTE_TYPES[3],
+            coordinates: raw.custom.path.map((p) => [p.lat, p.lng] as [number, number]),
+            distance_meters: raw.custom.total_distance_meters,
+            detour_index: raw.custom.detour_index,
+            estimated_minutes: Math.ceil(raw.custom.total_distance_meters / 67),
+          },
         ];
         setRoutes(enriched);
         const balanced = enriched.find((r) => r.type === "balanced");
@@ -716,14 +753,14 @@ useEffect(() => {
       } catch (err: unknown) {
         if (seq !== routeReqSeq.current) return;
         setError(
-          (err as { response?: { data?: { error?: string } } })?.response?.data
-            ?.error ?? "경로를 찾지 못했습니다"
+          (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+            "경로를 찾지 못했습니다",
         );
       } finally {
         if (seq === routeReqSeq.current) setLoading(false);
       }
     },
-    [origin, destination, weights, baseWeights]
+    [origin, destination, weights, baseWeights],
   );
 
   const handleFindRoute = useCallback(() => {
@@ -759,9 +796,7 @@ useEffect(() => {
       {/* ── 좌측 패널 ── */}
       <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto max-md:max-h-[42vh]">
         <div className="p-6 border-b border-white/5">
-          <h2 className="text-white/60 text-xs tracking-[0.3em] mb-4">
-            경로 찾기
-          </h2>
+          <h2 className="text-white/60 text-xs tracking-[0.3em] mb-4">경로 찾기</h2>
 
           {/* 출발지 검색 */}
           <SearchField
@@ -816,9 +851,7 @@ useEffect(() => {
                   ? "text-xs"
                   : "text-xs border-white/15 bg-transparent text-white/65 hover:bg-white/[0.06]"
               }
-              onClick={() =>
-                setMapPickMode((m) => (m === "origin" ? "none" : "origin"))
-              }
+              onClick={() => setMapPickMode((m) => (m === "origin" ? "none" : "origin"))}
             >
               출발지 · 지도에서 찍기
             </Button>
@@ -832,27 +865,23 @@ useEffect(() => {
                   ? "text-xs"
                   : "text-xs border-white/15 bg-transparent text-white/65 hover:bg-white/[0.06]"
               }
-              onClick={() =>
-                setMapPickMode((m) => (m === "destination" ? "none" : "destination"))
-              }
+              onClick={() => setMapPickMode((m) => (m === "destination" ? "none" : "destination"))}
             >
               도착지 · 지도에서 찍기
             </Button>
           </div>
           <p className="text-white/25 text-[10px] mt-2 leading-relaxed">
-            버튼을 켠 뒤 지도를 탭하면 해당 위치의 주소가 출발/도착란에 들어갑니다. 다시 누르면 선택 모드가
-            꺼집니다.
+            버튼을 켠 뒤 지도를 탭하면 해당 위치의 주소가 출발/도착란에 들어갑니다. 다시 누르면 선택
+            모드가 꺼집니다.
           </p>
         </div>
 
         {/* 가중치 슬라이더 */}
         <div className="p-6 border-b border-white/5">
-          <p className="text-white/30 text-xs tracking-widest mb-1">
-            회피 / 선호 강도
-          </p>
+          <p className="text-white/30 text-xs tracking-widest mb-1">회피 / 선호 강도</p>
           <p className="text-white/20 text-[10px] mb-3 leading-relaxed">
-            경로를 이미 찾은 뒤에는 슬라이더를 바꾸면 잠시 후 자동으로 다시 계산됩니다.
-            이때 슬라이더 값은 “커스텀 경로”에만 반영되며, 최단/균형/안심은 기본 로직을 유지합니다.
+            경로를 이미 찾은 뒤에는 슬라이더를 바꾸면 잠시 후 자동으로 다시 계산됩니다. 이때
+            슬라이더 값은 “커스텀 경로”에만 반영되며, 최단/균형/안심은 기본 로직을 유지합니다.
             구간에 계단/경사 데이터가 거의 없으면 선이 비슷해 보일 수 있습니다.
           </p>
           <div className="flex flex-col gap-4">
@@ -863,9 +892,7 @@ useEffect(() => {
                     <span className="text-white/40 text-xs">{icon}</span>
                     <span className="text-white/70 text-xs">{label}</span>
                   </div>
-                  <span
-                    className={`text-xs font-bold ${LEVEL_COLORS[weights[key] ?? 0]}`}
-                  >
+                  <span className={`text-xs font-bold ${LEVEL_COLORS[weights[key] ?? 0]}`}>
                     {LEVEL_LABELS[weights[key] ?? 0]}
                   </span>
                 </div>
@@ -874,9 +901,7 @@ useEffect(() => {
                   max={3}
                   step={1}
                   value={[weights[key] ?? 0]}
-                  onValueChange={(v) =>
-                    setWeights((prev) => ({ ...prev, [key]: v[0] ?? 0 }))
-                  }
+                  onValueChange={(v) => setWeights((prev) => ({ ...prev, [key]: v[0] ?? 0 }))}
                 />
                 <p className="text-white/20 text-[10px] mt-1">{desc}</p>
               </div>
@@ -910,9 +935,7 @@ useEffect(() => {
         {/* 경로 결과 카드 */}
         {routes.length > 0 && (
           <div className="px-6 pb-6 flex flex-col gap-2">
-            <p className="text-white/30 text-xs tracking-widest mb-2">
-              경로 결과
-            </p>
+            <p className="text-white/30 text-xs tracking-widest mb-2">경로 결과</p>
             {routes.map((route) => (
               <button
                 key={route.type}
@@ -925,15 +948,10 @@ useEffect(() => {
               >
                 <Card className="p-4">
                   <div className="flex items-center justify-between mb-1">
-                    <span
-                      className="text-xs font-bold"
-                      style={{ color: route.color }}
-                    >
+                    <span className="text-xs font-bold" style={{ color: route.color }}>
                       {route.label}
                     </span>
-                    <span className="text-white/40 text-xs">
-                      {route.estimated_minutes}분
-                    </span>
+                    <span className="text-white/40 text-xs">{route.estimated_minutes}분</span>
                   </div>
                   <div className="flex items-center gap-3 text-[10px] text-white/30">
                     <span>{(route.distance_meters / 1000).toFixed(2)} km</span>
@@ -974,9 +992,7 @@ useEffect(() => {
           <div className="absolute inset-0 flex items-center justify-center bg-[#0a0f1e]/90">
             <div className="text-center">
               <div className="text-[#4ade80]/30 text-4xl mb-4">◈</div>
-              <p className="text-white/30 text-xs tracking-widest">
-                네이버 지도를 불러오는 중...
-              </p>
+              <p className="text-white/30 text-xs tracking-widest">네이버 지도를 불러오는 중...</p>
               <p className="text-white/20 text-[10px] mt-2">
                 VITE_NAVER_MAP_CLIENT_ID 환경변수를 설정해주세요
               </p>
@@ -991,7 +1007,13 @@ useEffect(() => {
 // ── 장소 검색 필드 컴포넌트 ──────────────────────────────────────
 
 function SearchField({
-  label, query, selected, results, onChange, onSelect, placeholder,
+  label,
+  query,
+  selected,
+  results,
+  onChange,
+  onSelect,
+  placeholder,
 }: {
   label: string;
   query: string;
@@ -1003,13 +1025,9 @@ function SearchField({
 }) {
   return (
     <div className="relative">
-      <Label className="block text-white/30 text-[10px] tracking-widest mb-1.5">
-        {label}
-      </Label>
+      <Label className="block text-white/30 text-[10px] tracking-widest mb-1.5">{label}</Label>
       <div className="relative">
-        <span className="text-white/30 text-xs">
-          {selected ? "◉" : "○"}
-        </span>
+        <span className="text-white/30 text-xs">{selected ? "◉" : "○"}</span>
         <Input
           type="text"
           value={query}
@@ -1034,18 +1052,18 @@ function SearchField({
               onMouseDown={(e) => {
                 e.preventDefault(); // onBlur 발생 전에 선택 처리
                 onSelect(place);
-            }}
+              }}
               className="w-full text-left px-4 py-3 text-xs text-white/60 hover:bg-white/5 hover:text-white transition-all border-b border-white/5 last:border-0"
             >
-                <div className="flex flex-col gap-0.5">
-    <span>
-      <span className="text-[#4ade80]/60 mr-2">◎</span>
-      {place.name}
-    </span>
-    {place.address && (
-      <span className="text-white/25 text-[10px] pl-5">{place.address}</span>
-    )}
-  </div>
+              <div className="flex flex-col gap-0.5">
+                <span>
+                  <span className="text-[#4ade80]/60 mr-2">◎</span>
+                  {place.name}
+                </span>
+                {place.address && (
+                  <span className="text-white/25 text-[10px] pl-5">{place.address}</span>
+                )}
+              </div>
             </button>
           ))}
         </div>

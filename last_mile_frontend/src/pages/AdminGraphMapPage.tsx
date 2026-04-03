@@ -127,8 +127,7 @@ export default function AdminGraphMapPage() {
     if (!data || selectedNodes.length !== 2) return [];
     const [a, b] = selectedNodes;
     return data.edges.filter(
-      (e) =>
-        (e.from_id === a && e.to_id === b) || (e.from_id === b && e.to_id === a)
+      (e) => (e.from_id === a && e.to_id === b) || (e.from_id === b && e.to_id === a),
     );
   }, [data, selectedNodes]);
 
@@ -139,7 +138,8 @@ export default function AdminGraphMapPage() {
     // cell 크기(도 단위). 대략 0.0003° ≈ 33m(위도 기준)
     const cell = 0.0003;
     const grid = new Map<string, string[]>();
-    const keyOf = (lat: number, lng: number) => `${Math.floor(lat / cell)}:${Math.floor(lng / cell)}`;
+    const keyOf = (lat: number, lng: number) =>
+      `${Math.floor(lat / cell)}:${Math.floor(lng / cell)}`;
     for (const n of data.nodes) {
       const k = keyOf(n.lat, n.lng);
       const arr = grid.get(k);
@@ -187,7 +187,7 @@ export default function AdminGraphMapPage() {
       if (bestId && bestD2 > maxDeg * maxDeg) return null;
       return bestId;
     },
-    [data, nodeById, nodeGridIndex]
+    [data, nodeById, nodeGridIndex],
   );
 
   // Leaflet map은 한 번만 만들고, 데이터가 바뀔 때는 레이어만 교체한다.
@@ -287,7 +287,7 @@ export default function AdminGraphMapPage() {
     // BBox 기반 fit
     const bounds = L.latLngBounds(
       [data.bbox.min_lat, data.bbox.min_lng],
-      [data.bbox.max_lat, data.bbox.max_lng]
+      [data.bbox.max_lat, data.bbox.max_lng],
     );
     map.fitBounds(bounds, { padding: [24, 24] });
 
@@ -343,7 +343,7 @@ export default function AdminGraphMapPage() {
                   ...p,
                   nodesDone: nodesDrawn,
                 }
-              : p
+              : p,
           );
           await sleep0();
         }
@@ -386,7 +386,7 @@ export default function AdminGraphMapPage() {
                   ...p,
                   edgesDone: edgesDrawn,
                 }
-              : p
+              : p,
           );
           await sleep0();
         }
@@ -452,7 +452,8 @@ export default function AdminGraphMapPage() {
           반영된 그래프 미리보기
         </h1>
         <p className="text-white/40 text-xs mt-1 max-w-2xl leading-relaxed">
-          <strong className="text-white/55">지도에서 중심 찍기</strong>로 클릭 한 번에 중심 위·경도를 넣거나, 반경으로 조회하세요. 지도를 움직인 뒤{" "}
+          <strong className="text-white/55">지도에서 중심 찍기</strong>로 클릭 한 번에 중심
+          위·경도를 넣거나, 반경으로 조회하세요. 지도를 움직인 뒤{" "}
           <strong className="text-white/55">지도에 보이는 영역으로 조회</strong>도 가능합니다.
           응답이 커질 수 있으니 반경을 작게 하고, 노드/엣지 렌더링 캡을 사용하세요.
         </p>
@@ -498,11 +499,19 @@ export default function AdminGraphMapPage() {
 
       <div className="flex flex-wrap gap-4 text-xs text-white/60">
         <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={showNodes} onChange={(e) => setShowNodes(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={showNodes}
+            onChange={(e) => setShowNodes(e.target.checked)}
+          />
           <span>노드</span>
         </label>
         <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={showEdges} onChange={(e) => setShowEdges(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={showEdges}
+            onChange={(e) => setShowEdges(e.target.checked)}
+          />
           <span>엣지</span>
         </label>
         <label className="flex items-center gap-2 cursor-pointer">
@@ -543,7 +552,7 @@ export default function AdminGraphMapPage() {
                 } catch (e: unknown) {
                   setEditInfo(
                     (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-                      "노드 생성 실패"
+                      "노드 생성 실패",
                   );
                 }
               };
@@ -560,13 +569,16 @@ export default function AdminGraphMapPage() {
             onClick={async () => {
               if (selectedNodes.length !== 2) return;
               try {
-                const res = await spatialAPI.createGraphEdge({ from_id: selectedNodes[0]!, to_id: selectedNodes[1]! });
+                const res = await spatialAPI.createGraphEdge({
+                  from_id: selectedNodes[0]!,
+                  to_id: selectedNodes[1]!,
+                });
                 setEditInfo(`엣지 생성 완료: ${res.data.id}`);
                 await fetchGraph(bbox);
               } catch (e: unknown) {
                 setEditInfo(
                   (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-                    "엣지 생성 실패"
+                    "엣지 생성 실패",
                 );
               }
             }}
@@ -589,7 +601,7 @@ export default function AdminGraphMapPage() {
               } catch (e: unknown) {
                 setEditInfo(
                   (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-                    "노드 삭제 실패"
+                    "노드 삭제 실패",
                 );
               }
             }}
@@ -610,13 +622,13 @@ export default function AdminGraphMapPage() {
                 setEditInfo(
                   edgesBetweenSelection.length === 1
                     ? `선택 두 노드 사이 엣지 삭제: ${edgesBetweenSelection[0]!.id}`
-                    : `선택 두 노드 사이 엣지 ${edgesBetweenSelection.length}개 삭제`
+                    : `선택 두 노드 사이 엣지 ${edgesBetweenSelection.length}개 삭제`,
                 );
                 await fetchGraph(bbox);
               } catch (e: unknown) {
                 setEditInfo(
                   (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-                    "엣지 삭제 실패"
+                    "엣지 삭제 실패",
                 );
               }
             }}
@@ -632,9 +644,7 @@ export default function AdminGraphMapPage() {
               </span>
             )}
             {selectedNodes.length === 2 && edgesBetweenSelection.length > 0 && (
-              <span className="text-white/35">
-                사이 엣지 {edgesBetweenSelection.length}개
-              </span>
+              <span className="text-white/35">사이 엣지 {edgesBetweenSelection.length}개</span>
             )}
           </div>
           {editInfo && <div className="text-white/50 text-[11px] w-full">{editInfo}</div>}

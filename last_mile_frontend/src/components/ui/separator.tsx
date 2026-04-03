@@ -14,7 +14,7 @@ const Separator = React.forwardRef<
     className={cn(
       "shrink-0 bg-white/10",
       orientation === "horizontal" ? "h-px w-full" : "h-full w-px",
-      className
+      className,
     )}
     {...props}
   />
@@ -22,4 +22,3 @@ const Separator = React.forwardRef<
 Separator.displayName = SeparatorPrimitive.Root.displayName;
 
 export { Separator };
-

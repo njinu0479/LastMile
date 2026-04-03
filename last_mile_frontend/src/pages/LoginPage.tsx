@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../App";
+import { useAuth } from "../auth/AuthContext";
 import { authAPI, type UserType } from "../api/client";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -12,9 +12,9 @@ type Tab = "login" | "signup";
 type Step = "idle" | "loading" | "error";
 
 const USER_TYPE_OPTIONS: { value: UserType; label: string; desc: string; emoji: string }[] = [
-  { value: "standard",   label: "일반",   desc: "기본 보행자",       emoji: "🚶" },
+  { value: "standard", label: "일반", desc: "기본 보행자", emoji: "🚶" },
   { value: "wheelchair", label: "휠체어", desc: "장벽 없는 경로 우선", emoji: "♿" },
-  { value: "stroller",   label: "유모차", desc: "평탄한 경로 우선",   emoji: "🍼" },
+  { value: "stroller", label: "유모차", desc: "평탄한 경로 우선", emoji: "🍼" },
 ];
 
 export default function LoginPage() {
@@ -25,7 +25,7 @@ export default function LoginPage() {
   const [step, setStep] = useState<Step>("idle");
   const [error, setError] = useState("");
 
-  const [email, setEmail]       = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [userType, setUserType] = useState<UserType>("standard");
   const [isAdminSignup, setIsAdminSignup] = useState(false);
@@ -44,7 +44,7 @@ export default function LoginPage() {
       if (ax.response?.status === 401) {
         setError(
           ax.response?.data?.error ??
-            "이메일 또는 비밀번호가 맞지 않습니다. 회원가입 때 쓴 비밀번호인지 확인하세요. (관리자 메뉴는 계정 role이 admin일 때만 씁니다.)"
+            "이메일 또는 비밀번호가 맞지 않습니다. 회원가입 때 쓴 비밀번호인지 확인하세요. (관리자 메뉴는 계정 role이 admin일 때만 씁니다.)",
         );
       } else {
         setError(ax.response?.data?.error ?? "로그인에 실패했습니다");
@@ -62,7 +62,7 @@ export default function LoginPage() {
         email,
         password,
         userType,
-        isAdminSignup ? adminCode : undefined
+        isAdminSignup ? adminCode : undefined,
       );
       await login(data.tokens.access_token, data.tokens.refresh_token);
       navigate("/welcome");
@@ -70,7 +70,7 @@ export default function LoginPage() {
       const ax = err as { response?: { status?: number; data?: { error?: string } } };
       if (ax.response?.status === 409) {
         setError(
-          "이미 가입된 이메일입니다. «로그인» 탭에서 같은 이메일·비밀번호로 들어가세요. 관리자로 새로 가입하려면 다른 이메일을 쓰거나, 기존 계정의 role을 DB에서 admin으로 올리세요."
+          "이미 가입된 이메일입니다. «로그인» 탭에서 같은 이메일·비밀번호로 들어가세요. 관리자로 새로 가입하려면 다른 이메일을 쓰거나, 기존 계정의 role을 DB에서 admin으로 올리세요.",
         );
       } else {
         setError(ax.response?.data?.error ?? "회원가입에 실패했습니다");
@@ -81,7 +81,6 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] flex items-center justify-center p-4 relative overflow-hidden">
-
       {/* 배경 그리드 */}
       <div
         className="absolute inset-0 opacity-[0.03]"
@@ -98,7 +97,6 @@ export default function LoginPage() {
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-64 rounded-full bg-[#4ade80]/[0.03] blur-[80px] pointer-events-none" />
 
       <div className="relative w-full max-w-md">
-
         {/* 헤더 */}
         <div className="mb-8 text-center">
           {/* 아이콘 타일 */}
@@ -110,32 +108,35 @@ export default function LoginPage() {
               </div>
             </div>
           </div>
-          <h1 className="text-white text-xl tracking-[0.35em] font-bold mb-1.5">
-            LAST MILE
-          </h1>
-          <p className="text-white/25 text-xs tracking-[0.2em]">
-            나를 위한 보행 경로
-          </p>
+          <h1 className="text-white text-xl tracking-[0.35em] font-bold mb-1.5">LAST MILE</h1>
+          <p className="text-white/25 text-xs tracking-[0.2em]">나를 위한 보행 경로</p>
         </div>
 
         {/* 카드 */}
-        <div className="
+        <div
+          className="
           bg-white/[0.03] backdrop-blur-sm rounded-2xl p-8
           border border-white/[0.08]
           border-t-[#4ade80]/[0.12]
           shadow-[0_0_60px_rgba(74,222,128,0.04),0_20px_60px_rgba(0,0,0,0.4)]
-        ">
+        "
+        >
           {/* 탭 */}
           <div className="relative flex mb-8 bg-white/[0.05] rounded-xl p-1">
             {/* 슬라이딩 인디케이터 */}
             <div
               className="absolute top-1 bottom-1 w-[calc(50%-4px)] bg-[#4ade80] rounded-lg transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-[0_0_20px_rgba(74,222,128,0.3)]"
-              style={{ transform: tab === "login" ? "translateX(0)" : "translateX(calc(100% + 8px))" }}
+              style={{
+                transform: tab === "login" ? "translateX(0)" : "translateX(calc(100% + 8px))",
+              }}
             />
             {(["login", "signup"] as Tab[]).map((t) => (
               <button
                 key={t}
-                onClick={() => { setTab(t); setError(""); }}
+                onClick={() => {
+                  setTab(t);
+                  setError("");
+                }}
                 className={`relative flex-1 py-2.5 text-xs tracking-widest rounded-lg transition-colors duration-300 font-bold z-10 ${
                   tab === t ? "text-[#0a0f1e]" : "text-white/35 hover:text-white/60"
                 }`}
@@ -148,8 +149,22 @@ export default function LoginPage() {
           {/* 로그인 폼 */}
           {tab === "login" && (
             <form onSubmit={handleLogin} className="flex flex-col gap-4">
-              <Field label="이메일"   type="email"    value={email}    onChange={setEmail}    placeholder="name@example.com" icon="@" />
-              <Field label="비밀번호" type="password" value={password} onChange={setPassword} placeholder="••••••••"           icon="⌑" />
+              <Field
+                label="이메일"
+                type="email"
+                value={email}
+                onChange={setEmail}
+                placeholder="name@example.com"
+                icon="@"
+              />
+              <Field
+                label="비밀번호"
+                type="password"
+                value={password}
+                onChange={setPassword}
+                placeholder="••••••••"
+                icon="⌑"
+              />
               {error && <ErrorMsg msg={error} />}
               <SubmitBtn loading={step === "loading"} label="로그인" />
             </form>
@@ -158,8 +173,22 @@ export default function LoginPage() {
           {/* 회원가입 폼 */}
           {tab === "signup" && (
             <form onSubmit={handleSignup} className="flex flex-col gap-4">
-              <Field label="이메일"   type="email"    value={email}    onChange={setEmail}    placeholder="name@example.com"              icon="@" />
-              <Field label="비밀번호" type="password" value={password} onChange={setPassword} placeholder="대/소문자 + 숫자 + 특수문자 8자 이상" icon="⌑" />
+              <Field
+                label="이메일"
+                type="email"
+                value={email}
+                onChange={setEmail}
+                placeholder="name@example.com"
+                icon="@"
+              />
+              <Field
+                label="비밀번호"
+                type="password"
+                value={password}
+                onChange={setPassword}
+                placeholder="대/소문자 + 숫자 + 특수문자 8자 이상"
+                icon="⌑"
+              />
 
               {/* 보행 유형 */}
               <div>
@@ -239,7 +268,12 @@ export default function LoginPage() {
 // ── 공통 서브 컴포넌트 ──────────────────────────────────────────
 
 function Field({
-  label, type, value, onChange, placeholder, icon,
+  label,
+  type,
+  value,
+  onChange,
+  placeholder,
+  icon,
 }: {
   label: string;
   type: string;
@@ -299,7 +333,9 @@ function SubmitBtn({ loading, label }: { loading: boolean; label: string }) {
       ) : (
         <>
           <span>{label}</span>
-          <span className="translate-x-0 group-hover:translate-x-1 transition-transform duration-200">→</span>
+          <span className="translate-x-0 group-hover:translate-x-1 transition-transform duration-200">
+            →
+          </span>
         </>
       )}
     </Button>

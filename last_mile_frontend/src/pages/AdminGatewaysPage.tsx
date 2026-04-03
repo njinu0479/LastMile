@@ -46,7 +46,9 @@ export default function AdminGatewaysPage() {
   const endMarkerRef = useRef<naver.maps.Marker | null>(null);
 
   const [pendingList, setPendingList] = useState<PendingGateway[]>([]);
-  const [statusFilter, setStatusFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
+  const [statusFilter, setStatusFilter] = useState<"pending" | "approved" | "rejected" | "all">(
+    "pending",
+  );
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState<string>("");
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export default function AdminGatewaysPage() {
 
   const selected = useMemo(
     () => pendingList.find((g) => g.id === selectedId) ?? null,
-    [pendingList, selectedId]
+    [pendingList, selectedId],
   );
 
   const loadPending = useCallback(async () => {
@@ -64,11 +66,12 @@ export default function AdminGatewaysPage() {
     try {
       const { data } = await spatialAPI.getGateways(statusFilter);
       setPendingList((data.gateways ?? []) as PendingGateway[]);
-      if (!selectedId && (data.gateways ?? []).length > 0) setSelectedId((data.gateways ?? [])[0]!.id);
+      if (!selectedId && (data.gateways ?? []).length > 0)
+        setSelectedId((data.gateways ?? [])[0]!.id);
     } catch (err: unknown) {
       const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error ?? "대기 목록을 불러오지 못했습니다";
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        "대기 목록을 불러오지 못했습니다";
       setListError(msg);
       setPendingList([]);
     } finally {
@@ -131,9 +134,7 @@ export default function AdminGatewaysPage() {
     if (!selected) return;
 
     const raw = selected.properties?.["path_coords"];
-    const coords: GatewayCoord[] | null = Array.isArray(raw)
-      ? (raw as GatewayCoord[])
-      : null;
+    const coords: GatewayCoord[] | null = Array.isArray(raw) ? (raw as GatewayCoord[]) : null;
 
     if (coords && coords.length >= 2) {
       const path = coords.map((p) => new window.naver.maps.LatLng(p.lat, p.lng));
@@ -156,8 +157,7 @@ export default function AdminGatewaysPage() {
         map,
         position: new window.naver.maps.LatLng(start.lat, start.lng),
         icon: {
-          content:
-            `<div style="width:12px;height:12px;border-radius:50%;background:#fbbf24;border:2px solid #0a0f1e;box-shadow:0 0 0 4px rgba(251,191,36,0.22);"></div>`,
+          content: `<div style="width:12px;height:12px;border-radius:50%;background:#fbbf24;border:2px solid #0a0f1e;box-shadow:0 0 0 4px rgba(251,191,36,0.22);"></div>`,
           anchor: new window.naver.maps.Point(6, 6),
         },
       });
@@ -165,8 +165,7 @@ export default function AdminGatewaysPage() {
         map,
         position: new window.naver.maps.LatLng(end.lat, end.lng),
         icon: {
-          content:
-            `<div style="width:12px;height:12px;border-radius:50%;background:#4ade80;border:2px solid #0a0f1e;box-shadow:0 0 0 4px rgba(74,222,128,0.22);"></div>`,
+          content: `<div style="width:12px;height:12px;border-radius:50%;background:#4ade80;border:2px solid #0a0f1e;box-shadow:0 0 0 4px rgba(74,222,128,0.22);"></div>`,
           anchor: new window.naver.maps.Point(6, 6),
         },
       });
@@ -180,8 +179,7 @@ export default function AdminGatewaysPage() {
       map,
       position: pos,
       icon: {
-        content:
-          `<div style="width:12px;height:12px;border-radius:50%;background:#fbbf24;border:2px solid #0a0f1e;box-shadow:0 0 0 4px rgba(251,191,36,0.22);"></div>`,
+        content: `<div style="width:12px;height:12px;border-radius:50%;background:#fbbf24;border:2px solid #0a0f1e;box-shadow:0 0 0 4px rgba(251,191,36,0.22);"></div>`,
         anchor: new window.naver.maps.Point(6, 6),
       },
     });
@@ -290,27 +288,28 @@ export default function AdminGatewaysPage() {
                           : "text-red-400 border-red-400/30 bg-red-400/5"
                     }`}
                   >
-                    {gw.status === "pending" ? "검토 중" : gw.status === "approved" ? "승인됨" : "거절됨"}
+                    {gw.status === "pending"
+                      ? "검토 중"
+                      : gw.status === "approved"
+                        ? "승인됨"
+                        : "거절됨"}
                   </span>
                 </div>
                 <div className="text-white/30 text-[10px] font-mono">
                   {gw.lat.toFixed(5)}, {gw.lng.toFixed(5)}
                 </div>
-                {typeof gw.properties?.["remark"] === "string" && (gw.properties["remark"] as string).trim() !== "" && (
-                  <div className="mt-2 text-white/45 text-[10px]">
-                    비고: {String(gw.properties["remark"])}
-                  </div>
-                )}
+                {typeof gw.properties?.["remark"] === "string" &&
+                  (gw.properties["remark"] as string).trim() !== "" && (
+                    <div className="mt-2 text-white/45 text-[10px]">
+                      비고: {String(gw.properties["remark"])}
+                    </div>
+                  )}
                 {gw.status !== "pending" && gw.decision_reason && (
-                  <div className="mt-1 text-white/45 text-[10px]">
-                    사유: {gw.decision_reason}
-                  </div>
+                  <div className="mt-1 text-white/45 text-[10px]">사유: {gw.decision_reason}</div>
                 )}
                 <div className="mt-2 text-white/25 text-[10px] flex flex-wrap gap-x-3 gap-y-1">
                   {gw.created_at && (
-                    <span>
-                      생성 {new Date(gw.created_at).toLocaleString("ko-KR")}
-                    </span>
+                    <span>생성 {new Date(gw.created_at).toLocaleString("ko-KR")}</span>
                   )}
                   {gw.status !== "pending" && (gw.decision_at || gw.updated_at) && (
                     <span>
@@ -338,7 +337,9 @@ export default function AdminGatewaysPage() {
               <div className="flex gap-2">
                 <Button
                   className="flex-1"
-                  disabled={!selected || selected.status !== "pending" || processingId === selected?.id}
+                  disabled={
+                    !selected || selected.status !== "pending" || processingId === selected?.id
+                  }
                   onClick={() => selected && handleApprove(selected.id)}
                 >
                   승인
@@ -346,7 +347,9 @@ export default function AdminGatewaysPage() {
                 <Button
                   variant="destructive"
                   className="flex-1"
-                  disabled={!selected || selected.status !== "pending" || processingId === selected?.id}
+                  disabled={
+                    !selected || selected.status !== "pending" || processingId === selected?.id
+                  }
                   onClick={() => selected && handleReject(selected.id)}
                 >
                   거절
@@ -368,4 +371,3 @@ export default function AdminGatewaysPage() {
     </div>
   );
 }
-

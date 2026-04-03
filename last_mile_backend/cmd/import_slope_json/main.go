@@ -30,7 +30,7 @@ func main() {
 	path := flag.String("f", "", "경사 JSON 파일 경로 (배열)")
 	flag.Parse()
 	if *path == "" {
-		log.Fatal("사용법: go run ./cmd/import_slope_json -f scripts/slope.json")
+		log.Fatal("사용법: go run ./cmd/import_slope_json -f scripts/slope_latlng_samples.json")
 	}
 
 	dbURL := os.Getenv("DATABASE_URL")

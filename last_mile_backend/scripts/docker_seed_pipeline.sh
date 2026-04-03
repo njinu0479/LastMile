@@ -3,7 +3,7 @@
 # 컨테이너 안에서 실행. DATABASE_URL 필수.
 #
 # 환경 변수:
-#   OSM_FILE          기본: <repo>/scripts/seoul_all.json
+#   OSM_FILE          기본: <repo>/raw/osm/seoul_all.json
 #   SLOPE_JSON        기본: scripts/slope_latlng_samples.json
 #   SKIP_SONGPA=1     송파 CSV 단계 생략
 #   SKIP_SLOPE=1      경사 단계 생략
@@ -18,7 +18,7 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   exit 1
 fi
 
-OSM_FILE="${OSM_FILE:-$ROOT_DIR/scripts/seoul_all.json}"
+OSM_FILE="${OSM_FILE:-$ROOT_DIR/raw/osm/seoul_all.json}"
 if [[ "${OSM_FILE}" != /* ]]; then
   OSM_FILE="$ROOT_DIR/$OSM_FILE"
 fi
@@ -35,12 +35,13 @@ if [[ "${SKIP_SONGPA:-}" == "1" ]]; then
   echo "======== [2/3] 송파 CCTV·조명: SKIP (SKIP_SONGPA=1) ========"
 else
   SONGPA_OK=1
-  LIGHTS="$ROOT_DIR/scripts/송파구_조명 시설_20211122.csv"
+  RAW_SONGPA="${RAW_SONGPA:-$ROOT_DIR/raw/songpa}"
+  LIGHTS="$RAW_SONGPA/songpa_lights_20211122.csv"
   CCTV=""
   for f in \
-    "$ROOT_DIR/scripts/송파구_CCTV.csv" \
-    "$ROOT_DIR/scripts/송파구_CCTV_combine_v2.csv" \
-    "$ROOT_DIR/scripts/송파구_CCTV_combine.csv"
+    "$RAW_SONGPA/songpa_cctv.csv" \
+    "$RAW_SONGPA/songpa_cctv_combine_v2.csv" \
+    "$RAW_SONGPA/songpa_cctv_combine.csv"
   do
     [[ -f "$f" ]] && CCTV="$f" && break
   done
@@ -52,7 +53,7 @@ else
     bash "$ROOT_DIR/scripts/import_songpa_safety.sh"
   else
     echo "======== [2/3] 송파 CSV 없음 — SKIP (안심 경로는 시드 기본 밀도) ========"
-    echo "       CCTV: 송파구_CCTV*.csv 중 하나, 조명: $LIGHTS" >&2
+    echo "       CCTV: raw/songpa/songpa_cctv*.csv 중 하나, 조명: $LIGHTS" >&2
   fi
 fi
 

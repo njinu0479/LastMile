@@ -13,7 +13,7 @@ export type BBoxStrings = {
 export function bboxFromCenterRadiusKm(
   centerLat: number,
   centerLng: number,
-  radiusKm: number
+  radiusKm: number,
 ): { minLat: number; minLng: number; maxLat: number; maxLng: number } {
   const r = Math.max(0.01, radiusKm);
   const cos = Math.cos((centerLat * Math.PI) / 180);
@@ -49,7 +49,7 @@ export function centerRadiusFromBBox(
   minLat: number,
   minLng: number,
   maxLat: number,
-  maxLng: number
+  maxLng: number,
 ): { lat: number; lng: number; rKm: number } {
   const lat = (minLat + maxLat) / 2;
   const lng = (minLng + maxLng) / 2;
@@ -59,8 +59,8 @@ export function centerRadiusFromBBox(
     0.05,
     Math.max(
       halfLat * KM_PER_DEG_LAT,
-      halfLng * KM_PER_DEG_LAT * Math.max(0.02, Math.abs(Math.cos((lat * Math.PI) / 180)))
-    )
+      halfLng * KM_PER_DEG_LAT * Math.max(0.02, Math.abs(Math.cos((lat * Math.PI) / 180))),
+    ),
   );
   return { lat, lng, rKm };
 }
@@ -71,7 +71,7 @@ export function clampBBoxSpan(
   minLng: number,
   maxLat: number,
   maxLng: number,
-  maxSpan = MAX_BBOX_SPAN_DEG
+  maxSpan = MAX_BBOX_SPAN_DEG,
 ): { minLat: number; minLng: number; maxLat: number; maxLng: number } {
   let a0 = minLat;
   let a1 = maxLat;

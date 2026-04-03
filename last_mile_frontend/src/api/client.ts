@@ -88,7 +88,7 @@ api.interceptors.response.use(
       }
     }
     return Promise.reject(error);
-  }
+  },
 );
 
 export const clearTokens = () => {
@@ -173,7 +173,7 @@ export const navigationAPI = {
     origin: { lat: number; lng: number },
     destination: { lat: number; lng: number },
     baseWeights: Record<string, number>,
-    customWeights: Record<string, number>
+    customWeights: Record<string, number>,
   ) =>
     api.post<RouteResponse>("/navigation/route", {
       origin,
@@ -186,20 +186,20 @@ export const navigationAPI = {
 // Spatial
 export const spatialAPI = {
   search: (query: string, opts?: { signal?: AbortSignal }) =>
-  api.get<{
-    query: string;
-    results: {
-      title: string;
-      address: string;
-      roadAddress: string;
-      tm128_x?: number;
-      tm128_y?: number;
-      lat: number;
-      lng: number;
-      category: string;
-    }[];
-    count: number;
-  }>("/spatial/search", { params: { query }, signal: opts?.signal }),
+    api.get<{
+      query: string;
+      results: {
+        title: string;
+        address: string;
+        roadAddress: string;
+        tm128_x?: number;
+        tm128_y?: number;
+        lat: number;
+        lng: number;
+        category: string;
+      }[];
+      count: number;
+    }>("/spatial/search", { params: { query }, signal: opts?.signal }),
 
   reportGateway: (data: {
     lat?: number;
@@ -376,4 +376,60 @@ export const spatialAPI = {
 
   deleteGraphEdge: (edgeId: string) =>
     api.delete<{ edge_id: string; status: string }>(`/spatial/graph/edges/${edgeId}`),
+};
+
+/** 관리자: 서버(프로세스/컨테이너) 리소스 스냅샷 */
+export interface SystemStatsResponse {
+  collected_at: string;
+  hostname: string;
+  uptime_seconds: number;
+  os: string;
+  platform: string;
+  kernel_version?: string;
+  cpu_percent_avg: number;
+  cpu_percent_per_core?: number[];
+  mem_total_bytes: number;
+  mem_used_bytes: number;
+  mem_used_percent: number;
+  swap_total_bytes: number;
+  swap_used_bytes: number;
+  swap_used_percent: number;
+  disk_path: string;
+  disk_total_bytes: number;
+  disk_used_bytes: number;
+  disk_used_percent: number;
+  go_alloc_bytes: number;
+  go_sys_bytes: number;
+  go_num_goroutine: number;
+  warnings?: string[];
+}
+
+/** 관리자: 최근 60초 HTTP 집계 (in-process) */
+export interface HttpMetricsResponse {
+  window_sec: number;
+  requests_in_window: number;
+  errors_in_window: number;
+  error_rate_percent: number;
+  requests_per_sec_instant: number;
+  requests_per_sec_avg: number;
+  avg_latency_ms: number;
+  max_latency_ms: number;
+}
+
+/** 관리자: 액세스 로그 한 줄 */
+export interface AccessLogEntry {
+  id: number;
+  ts: string;
+  method: string;
+  path: string;
+  status: number;
+  latency_ms: number;
+}
+
+export const adminAPI = {
+  /** 일부 WAF/프록시가 /admin/ 또는 /internal/ 을 막아 404가 나는 경우가 있어 /system 사용 */
+  getSystemStats: () => api.get<SystemStatsResponse>("/system/stats"),
+  getHttpMetrics: () => api.get<HttpMetricsResponse>("/system/metrics"),
+  getAccessLogs: (params?: { limit?: number; after_id?: number }) =>
+    api.get<{ entries: AccessLogEntry[] }>("/system/logs", { params }),
 };

@@ -1,6 +1,6 @@
 // src/components/Layout.tsx
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../App";
+import { useAuth } from "../auth/AuthContext";
 import { Button } from "./ui/button";
 import { Separator } from "./ui/separator";
 
@@ -22,6 +22,8 @@ function getPageTitle(pathname: string) {
   if (pathname === "/admin/gateways") return "승인 대시보드";
   if (pathname === "/admin/safety-map") return "안전 데이터 지도";
   if (pathname === "/admin/graph-map") return "반영 그래프 지도";
+  if (pathname === "/admin/system") return "서버 리소스";
+  if (pathname === "/admin/logs") return "액세스 로그";
   return NAV.find((n) => n.to === pathname)?.label ?? "";
 }
 
@@ -180,6 +182,60 @@ export default function Layout() {
                   </span>
                   <span className="tracking-wider">반영 그래프</span>
                   {isActive && <span className="ml-auto w-1 h-1 rounded-full bg-[#a78bfa]/70" />}
+                </>
+              )}
+            </NavLink>
+            <NavLink
+              to="/admin/system"
+              className={({ isActive }) =>
+                `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
+                  isActive
+                    ? "bg-[#94a3b8]/10 text-[#94a3b8]"
+                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-[#94a3b8] rounded-full shadow-[0_0_8px_#94a3b8]" />
+                  )}
+                  <span
+                    className={`text-base w-5 text-center flex-shrink-0 transition-transform duration-200 ${
+                      isActive ? "scale-110" : "group-hover:scale-105"
+                    }`}
+                  >
+                    ⧉
+                  </span>
+                  <span className="tracking-wider">서버 리소스</span>
+                  {isActive && <span className="ml-auto w-1 h-1 rounded-full bg-[#94a3b8]/70" />}
+                </>
+              )}
+            </NavLink>
+            <NavLink
+              to="/admin/logs"
+              className={({ isActive }) =>
+                `group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 ${
+                  isActive
+                    ? "bg-[#f472b6]/10 text-[#f472b6]"
+                    : "text-white/30 hover:text-white/70 hover:bg-white/[0.04]"
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-[#f472b6] rounded-full shadow-[0_0_8px_#f472b6]" />
+                  )}
+                  <span
+                    className={`text-base w-5 text-center flex-shrink-0 transition-transform duration-200 ${
+                      isActive ? "scale-110" : "group-hover:scale-105"
+                    }`}
+                  >
+                    ≡
+                  </span>
+                  <span className="tracking-wider">액세스 로그</span>
+                  {isActive && <span className="ml-auto w-1 h-1 rounded-full bg-[#f472b6]/70" />}
                 </>
               )}
             </NavLink>

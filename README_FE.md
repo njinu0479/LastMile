@@ -1,5 +1,6 @@
 last_mile_frontend
 ├── eslint.config.js
+├── prettier.config.js
 ├── index.html ✅
 ├── node_modules
 ├── package-lock.json
@@ -32,6 +33,8 @@ last_mile_frontend
 ├── tsconfig.json
 ├── tsconfig.node.json
 └── vite.config.ts 
+
+`VITE_*` 환경 변수는 **리포지토리 루트** `.env` 에 둡니다 (`vite.config.ts` 의 `envDir`).
 
 ---
 # index.html

@@ -18,6 +18,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+RAW_SONGPA="${RAW_SONGPA:-$ROOT_DIR/raw/songpa}"
+
 DB_URL="${DATABASE_URL:-}"
 if [[ -z "$DB_URL" ]]; then
   echo "DATABASE_URL이 비어 있습니다. last_mile_backend에서 .env를 로드하거나 export 하세요." >&2
@@ -29,12 +31,12 @@ source "$ROOT_DIR/scripts/_preflight_graph.sh"
 require_graph_or_exit
 require_edges_endpoints_or_exit
 
-LIGHTS_CSV="${LIGHTS_CSV:-$ROOT_DIR/scripts/송파구_조명 시설_20211122.csv}"
+LIGHTS_CSV="${LIGHTS_CSV:-$RAW_SONGPA/songpa_lights_20211122.csv}"
 if [[ -z "${CCTV_CSV:-}" ]]; then
   for f in \
-    "$ROOT_DIR/scripts/송파구_CCTV.csv" \
-    "$ROOT_DIR/scripts/송파구_CCTV_combine_v2.csv" \
-    "$ROOT_DIR/scripts/송파구_CCTV_combine.csv"
+    "$RAW_SONGPA/songpa_cctv.csv" \
+    "$RAW_SONGPA/songpa_cctv_combine_v2.csv" \
+    "$RAW_SONGPA/songpa_cctv_combine.csv"
   do
     if [[ -f "$f" ]]; then
       CCTV_CSV="$f"
@@ -43,7 +45,7 @@ if [[ -z "${CCTV_CSV:-}" ]]; then
   done
 fi
 if [[ -z "${CCTV_CSV:-}" ]] || [[ ! -f "$CCTV_CSV" ]]; then
-  echo "CCTV CSV 없음. scripts/ 송파구_CCTV*.csv 중 하나를 두거나 CCTV_CSV= 경로를 지정하세요." >&2
+  echo "CCTV CSV 없음. raw/songpa/songpa_cctv*.csv 중 하나를 두거나 CCTV_CSV= 경로를 지정하세요." >&2
   exit 1
 fi
 echo "       CCTV 원본: $CCTV_CSV"

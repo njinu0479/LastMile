@@ -2,9 +2,9 @@
 """
 송파구 오픈데이터 CSV → cctv_points / security_lights용 표준 CSV로 변환.
 
-입력:
-  - 송파구_CCTV.csv: 순번,구분,위도,경도
-  - 송파구_조명 시설_*.csv: 순번,구분,일련번호,위도,경도
+입력(송파구 오픈데이터 형식, 파일명은 영어 권장: raw/songpa/songpa_cctv*.csv, songpa_lights_*.csv):
+  - CCTV CSV: 순번,구분,위도,경도
+  - 조명 CSV: 순번,구분,일련번호,위도,경도
 
 출력:
   - cctv_normalized.csv: purpose,address,installed_ym,mgmt_org,lat,lng
@@ -116,17 +116,22 @@ def _read_csv(path: pathlib.Path) -> list[dict[str, Any]]:
     raise SystemExit(f"CSV 인코딩을 읽을 수 없습니다 (utf-8/cp949/euc-kr 시도): {path}")
 
 
+def _default_songpa_dir() -> pathlib.Path:
+    return pathlib.Path(__file__).resolve().parent.parent / "raw" / "songpa"
+
+
 def main() -> None:
+    songpa = _default_songpa_dir()
     p = argparse.ArgumentParser()
     p.add_argument(
         "--cctv",
         type=pathlib.Path,
-        default=pathlib.Path(__file__).parent / "송파구_CCTV.csv",
+        default=songpa / "songpa_cctv_combine_v2.csv",
     )
     p.add_argument(
         "--lights",
         type=pathlib.Path,
-        default=pathlib.Path(__file__).parent / "송파구_조명 시설_20211122.csv",
+        default=songpa / "songpa_lights_20211122.csv",
     )
     p.add_argument("--out-dir", type=pathlib.Path, required=True)
     p.add_argument(

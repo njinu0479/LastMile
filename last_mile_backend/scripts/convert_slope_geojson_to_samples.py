@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-국토부식 GeoJSON 경사 레이어(slope.json, EPSG:5179) → import_slope_json용 WGS84 배열 JSON.
+국토부식 GeoJSON 경사 레이어(raw/slope/slope.json, EPSG:5179) → import_slope_json용 WGS84 배열 JSON.
 
 출력: [ {"lat":..,"lng":..,"slope_deg":..}, ... ]
 
 CONT: 0~100 구간은 '백분율 경사(rise/run*100)'로 보고 각도(도)로 환산,
       그보다 큰 값은 100% 경사(45°)로 상한 처리.
 
-실행 (last_mile_backend/scripts):
-  python3 -m venv .venv_slope && .venv_slope/bin/pip install pyproj
-  .venv_slope/bin/python convert_slope_geojson_to_samples.py -i slope.json -o slope_latlng_samples.json
+실행 (last_mile_backend):
+
+  python3 -m venv scripts/.venv_slope && scripts/.venv_slope/bin/pip install pyproj
+  scripts/.venv_slope/bin/python scripts/convert_slope_geojson_to_samples.py -i raw/slope/slope.json -o scripts/slope_latlng_samples.json
 """
 
 from __future__ import annotations

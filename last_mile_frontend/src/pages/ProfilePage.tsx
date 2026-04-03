@@ -9,7 +9,7 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../App";
+import { useAuth } from "../auth/AuthContext";
 import { authAPI, type UserType } from "../api/client";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -28,16 +28,16 @@ import {
 type Tab = "profile" | "preferences" | "account";
 
 const USER_TYPE_OPTIONS: { value: UserType; label: string; icon: string; desc: string }[] = [
-  { value: "standard",   label: "일반",   icon: "◎", desc: "기본 보행자" },
+  { value: "standard", label: "일반", icon: "◎", desc: "기본 보행자" },
   { value: "wheelchair", label: "휠체어", icon: "◉", desc: "배리어 프리 경로" },
-  { value: "stroller",   label: "유모차", icon: "◈", desc: "평탄한 경로 우선" },
+  { value: "stroller", label: "유모차", icon: "◈", desc: "평탄한 경로 우선" },
 ];
 
 const PREF_CONFIGS = [
-  { key: "stair_avoidance",  label: "계단 회피",   icon: "⊟" },
-  { key: "slope_avoidance",  label: "오르막 회피", icon: "⊿" },
-  { key: "safety_priority",  label: "안심 경로",   icon: "◉" },
-  { key: "main_road_prefer", label: "대로 우선",   icon: "◎" },
+  { key: "stair_avoidance", label: "계단 회피", icon: "⊟" },
+  { key: "slope_avoidance", label: "오르막 회피", icon: "⊿" },
+  { key: "safety_priority", label: "안심 경로", icon: "◉" },
+  { key: "main_road_prefer", label: "대로 우선", icon: "◎" },
 ];
 
 const LEVEL_LABELS = ["OFF", "하", "중", "상"];
@@ -55,9 +55,9 @@ export default function ProfilePage() {
 
   // 로컬 편집 상태
   const [localPrefs, setLocalPrefs] = useState({
-    stair_avoidance:  preferences?.stair_avoidance  ?? 0,
-    slope_avoidance:  preferences?.slope_avoidance  ?? 0,
-    safety_priority:  preferences?.safety_priority  ?? 0,
+    stair_avoidance: preferences?.stair_avoidance ?? 0,
+    slope_avoidance: preferences?.slope_avoidance ?? 0,
+    safety_priority: preferences?.safety_priority ?? 0,
     main_road_prefer: preferences?.main_road_prefer ?? 0,
   });
 
@@ -131,9 +131,7 @@ export default function ProfilePage() {
                 <InfoRow
                   label="가입일"
                   value={
-                    user?.created_at
-                      ? new Date(user.created_at).toLocaleDateString("ko-KR")
-                      : "-"
+                    user?.created_at ? new Date(user.created_at).toLocaleDateString("ko-KR") : "-"
                   }
                 />
                 <InfoRow
@@ -143,25 +141,19 @@ export default function ProfilePage() {
 
                 {/* 보행 유형 변경 */}
                 <div className="mt-4">
-                  <p className="text-white/30 text-xs tracking-widest mb-3">
-                    보행 유형
-                  </p>
+                  <p className="text-white/30 text-xs tracking-widest mb-3">보행 유형</p>
                   <div className="grid grid-cols-3 gap-3">
                     {USER_TYPE_OPTIONS.map(({ value, label, icon, desc }) => (
                       <Card
                         key={value}
                         className={
-                          user?.user_type === value
-                            ? "border-[#4ade80]/50 bg-[#4ade80]/[0.06]"
-                            : ""
+                          user?.user_type === value ? "border-[#4ade80]/50 bg-[#4ade80]/[0.06]" : ""
                         }
                       >
                         <CardContent className="p-4 text-center">
                           <div
                             className={`text-xl mb-2 ${
-                              user?.user_type === value
-                                ? "text-[#4ade80]"
-                                : "text-white/20"
+                              user?.user_type === value ? "text-[#4ade80]" : "text-white/20"
                             }`}
                           >
                             {icon}
@@ -251,8 +243,8 @@ export default function ProfilePage() {
             <CardContent className="p-6">
               <h3 className="text-red-400 text-sm font-bold mb-2">회원 탈퇴</h3>
               <p className="text-white/30 text-xs leading-relaxed mb-4">
-                탈퇴 시 이메일 등 개인정보는 즉시 익명화되며 복구할 수 없습니다.
-                로그인 토큰도 모두 파기됩니다.
+                탈퇴 시 이메일 등 개인정보는 즉시 익명화되며 복구할 수 없습니다. 로그인 토큰도 모두
+                파기됩니다.
               </p>
               <Button
                 variant="outline"
@@ -264,7 +256,6 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
         </TabsContent>
-
       </Tabs>
 
       <Dialog

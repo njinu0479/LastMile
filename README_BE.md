@@ -2,6 +2,7 @@
 
 - 실행/도커는 `README.docker.md` 참고
 - API 사용은 Swagger: `http://localhost:8081/swagger/index.html` (Docker/기본 포트 기준)
+- 환경 변수는 리포 루트 **`.env.example`** / **`.env`** 기준(통합). 로컬에서만 덮어쓸 때 `last_mile_backend/.env` 사용 가능
 
 ---
 
@@ -23,7 +24,7 @@ last_mile_backend
 │   └── service.go ✅
 ├── go.mod
 ├── go.sum
-├── .env ✅
+├── .env (선택, 루트 `.env` 보조)
 ├── main.go ✅
 ├── navigation
 │   ├── engine.go ✅

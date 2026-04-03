@@ -6,7 +6,7 @@
 //   2단계: 동일 OSM을 다시 스캔해 엣지만 수집 → 노드가 DB에 있음을 전제로 edges 반영 (FK 안전)
 //
 // 실행:
-//   OSM_FILE="scripts/seoul_all.json" go run ./cmd/seed/
+//   OSM_FILE="raw/osm/seoul_all.json" go run ./cmd/seed/
 
 package main
 
@@ -30,7 +30,7 @@ import (
 
 const (
 	batchSize      = 500
-	defaultOSMFile = "scripts/seoul_all.json"
+	defaultOSMFile = "raw/osm/seoul_all.json"
 )
 
 var walkable = map[string]bool{

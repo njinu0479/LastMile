@@ -1,0 +1,16 @@
+# golangci-lint — 로컬/CI에서: golangci-lint run ./...
+# 설치: https://golangci-lint.run/welcome/install/
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - ineffassign
+
+issues:
+  max-same-issues: 20

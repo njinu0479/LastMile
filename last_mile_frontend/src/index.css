@@ -2,8 +2,17 @@
 
 /* Global font */
 :root {
-  font-family: Pretendard, ui-sans-serif, system-ui, -apple-system, "Segoe UI",
-    Roboto, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-family:
+    Pretendard,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Noto Sans KR",
+    "Apple SD Gothic Neo",
+    "Malgun Gothic",
+    sans-serif;
 }
 
 @layer base {

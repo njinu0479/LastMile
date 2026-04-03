@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	_ "last_mile_backend/docs"
@@ -20,12 +21,20 @@ import (
 	"last_mile_backend/core"
 	"last_mile_backend/etl"
 	"last_mile_backend/navigation"
+	"last_mile_backend/observability"
 	"last_mile_backend/spatial"
+	"last_mile_backend/sysinfo"
 	"last_mile_backend/users"
 )
 
 func main() {
-	_ = godotenv.Load()
+	// 리포 루트 `.env` 우선 + `last_mile_backend/.env`로 덮어쓰기 (cwd 가 백엔드일 때만 루트 로드)
+	if wd, err := os.Getwd(); err == nil {
+		if filepath.Base(wd) == "last_mile_backend" {
+			_ = godotenv.Load(filepath.Clean(filepath.Join(wd, "..", ".env")))
+		}
+	}
+	_ = godotenv.Load(".env")
 	// ── 1. 환경 변수 및 설정 로드 ──────────────────────────────
 	// 운영 환경에서는 os.Getenv 사용, 개발 시에는 .env 파일 활용 권장
 	dbURL := os.Getenv("DATABASE_URL")
@@ -92,10 +101,16 @@ func main() {
 		AllowCredentials: true,
 	}))
 	r.Use(gin.Recovery())
+	r.Use(observability.Middleware())
 
 	// API 그룹 설정
 	apiV1 := r.Group("/api/v1")
 	{
+		// 배포·프록시 확인용 (인증 없음). 200이면 요청이 이 바이너리까지 도달한 것.
+		apiV1.GET("/health", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		})
+
 		// 각 핸들러에게 라우터 그룹 전달하여 경로 등록
 		usersHandler.RegisterRoutes(apiV1, jwtManager)
 
@@ -104,6 +119,8 @@ func main() {
 		spatialHandler.RegisterRoutes(apiV1, jwtManager)
 		navHandler.RegisterRoutes(apiV1)
 		etlHandler.RegisterRoutes(apiV1, jwtManager)
+		sysinfo.RegisterRoutes(apiV1, jwtManager)
+		observability.RegisterRoutes(apiV1, jwtManager)
 	}
 
 	// ── 6. 서버 실행 ───────────────────────────────────────────

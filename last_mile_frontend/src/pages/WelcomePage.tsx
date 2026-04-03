@@ -2,7 +2,7 @@
 // Last Mile — 앱 소개 페이지 (로그인 후 첫 화면)
 
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../App";
+import { useAuth } from "../auth/AuthContext";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 
@@ -47,7 +47,6 @@ export default function WelcomePage() {
   return (
     <div className="min-h-full bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
       <div className="max-w-4xl mx-auto px-6 md:px-8">
-
         {/* ── 히어로 섹션 ── */}
         <section className="relative pt-14 pb-16">
           {/* 배경 글로우 */}
@@ -81,8 +80,8 @@ export default function WelcomePage() {
 
             {/* 서브타이틀 */}
             <p className="text-white/35 text-sm md:text-base leading-relaxed max-w-lg mb-10">
-              계단을 피하고 싶은 날, 가로등이 많은 길을 원하는 밤, 공원을 가로질러
-              가고 싶은 아침 — Last Mile은 당신의 상황을 이해합니다.
+              계단을 피하고 싶은 날, 가로등이 많은 길을 원하는 밤, 공원을 가로질러 가고 싶은 아침 —
+              Last Mile은 당신의 상황을 이해합니다.
             </p>
 
             {/* CTA 버튼 */}
@@ -102,7 +101,10 @@ export default function WelcomePage() {
         <section className="pb-16">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {STATS.map(({ label, value }) => (
-              <Card key={label} className="border-t-[#4ade80]/20 hover:bg-white/[0.04] transition-all duration-200">
+              <Card
+                key={label}
+                className="border-t-[#4ade80]/20 hover:bg-white/[0.04] transition-all duration-200"
+              >
                 <CardContent className="p-5 text-center">
                   <div className="text-2xl font-bold text-[#4ade80] mb-1.5">{value}</div>
                   <div className="text-white/30 text-xs tracking-widest">{label}</div>
@@ -142,9 +144,7 @@ export default function WelcomePage() {
                   {icon}
                 </div>
 
-                <h3 className="text-white text-sm font-bold tracking-wide mb-2">
-                  {title}
-                </h3>
+                <h3 className="text-white text-sm font-bold tracking-wide mb-2">{title}</h3>
                 <p className="text-white/30 text-xs leading-relaxed">{desc}</p>
               </div>
             ))}
@@ -184,7 +184,6 @@ export default function WelcomePage() {
             </p>
           </div>
         </section>
-
       </div>
     </div>
   );

@@ -12,26 +12,18 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import type { BBoxStrings } from "../lib/adminMapRegion";
 
-type SafetyMapPayload = Awaited<
-  ReturnType<typeof spatialAPI.getAdminSafetyMap>
->["data"];
+type SafetyMapPayload = Awaited<ReturnType<typeof spatialAPI.getAdminSafetyMap>>["data"];
 
 const ROW_CAP = 60;
 
-function normalizeSafetyMapPayload(
-  d: SafetyMapPayload
-): SafetyMapPayload {
+function normalizeSafetyMapPayload(d: SafetyMapPayload): SafetyMapPayload {
   return {
     ...d,
     cctv: Array.isArray(d.cctv) ? d.cctv : [],
-    security_lights: Array.isArray(d.security_lights)
-      ? d.security_lights
-      : [],
+    security_lights: Array.isArray(d.security_lights) ? d.security_lights : [],
     stair_edges: Array.isArray(d.stair_edges) ? d.stair_edges : [],
     slope_edges: Array.isArray(d.slope_edges) ? d.slope_edges : [],
-    slope_sample_points: Array.isArray(d.slope_sample_points)
-      ? d.slope_sample_points
-      : [],
+    slope_sample_points: Array.isArray(d.slope_sample_points) ? d.slope_sample_points : [],
   };
 }
 
@@ -62,28 +54,31 @@ export default function AdminSafetyMapPage() {
   const [showSlopeSample, setShowSlopeSample] = useState(true);
   const [showLights, setShowLights] = useState(true);
 
-  const fetchData = useCallback(async (box: BBoxStrings) => {
-    setLoading(true);
-    setErr("");
-    try {
-      const { data: d } = await spatialAPI.getAdminSafetyMap({
-        min_lat: parseFloat(box.minLat),
-        min_lng: parseFloat(box.minLng),
-        max_lat: parseFloat(box.maxLat),
-        max_lng: parseFloat(box.maxLng),
-        limit: parseInt(limit, 10) || 15000,
-      });
-      setData(normalizeSafetyMapPayload(d));
-    } catch (e: unknown) {
-      const msg =
-        (e as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error ?? "데이터를 불러오지 못했습니다";
-      setErr(msg);
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [limit]);
+  const fetchData = useCallback(
+    async (box: BBoxStrings) => {
+      setLoading(true);
+      setErr("");
+      try {
+        const { data: d } = await spatialAPI.getAdminSafetyMap({
+          min_lat: parseFloat(box.minLat),
+          min_lng: parseFloat(box.minLng),
+          max_lat: parseFloat(box.maxLat),
+          max_lng: parseFloat(box.maxLng),
+          limit: parseInt(limit, 10) || 15000,
+        });
+        setData(normalizeSafetyMapPayload(d));
+      } catch (e: unknown) {
+        const msg =
+          (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+          "데이터를 불러오지 못했습니다";
+        setErr(msg);
+        setData(null);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [limit],
+  );
 
   useEffect(() => {
     void fetchData(DEFAULT_BBOX);
@@ -130,10 +125,7 @@ export default function AdminSafetyMapPage() {
       subdomains: "abcd",
     }).addTo(map);
 
-    const bounds = L.latLngBounds(
-      [data.min_lat, data.min_lng],
-      [data.max_lat, data.max_lng]
-    );
+    const bounds = L.latLngBounds([data.min_lat, data.min_lng], [data.max_lat, data.max_lng]);
     map.fitBounds(bounds, { padding: [24, 24] });
 
     mapRef.current = map;
@@ -156,7 +148,7 @@ export default function AdminSafetyMapPage() {
           weight: 1,
         })
           .bindPopup(
-            `<div style="font-size:12px"><b>CCTV</b><br/>${escapeHtml(p.purpose || "(목적 없음)")}</div>`
+            `<div style="font-size:12px"><b>CCTV</b><br/>${escapeHtml(p.purpose || "(목적 없음)")}</div>`,
           )
           .addTo(g);
       }
@@ -174,7 +166,7 @@ export default function AdminSafetyMapPage() {
           weight: 1,
         })
           .bindPopup(
-            `<div style="font-size:12px"><b>가로등·보안등</b><br/>${escapeHtml(p.install_type || "조명")}<br/>${escapeHtml(p.address || "—")}<br/><span style="opacity:.75">${escapeHtml(p.mgmt_org || "")}</span></div>`
+            `<div style="font-size:12px"><b>가로등·보안등</b><br/>${escapeHtml(p.install_type || "조명")}<br/>${escapeHtml(p.address || "—")}<br/><span style="opacity:.75">${escapeHtml(p.mgmt_org || "")}</span></div>`,
           )
           .addTo(g);
       }
@@ -189,10 +181,10 @@ export default function AdminSafetyMapPage() {
             [e.a_lat, e.a_lng],
             [e.b_lat, e.b_lng],
           ],
-          { color: "#dc2626", weight: 3, opacity: 0.9 }
+          { color: "#dc2626", weight: 3, opacity: 0.9 },
         )
           .bindPopup(
-            `<div style="font-size:12px"><b>계단 간선</b><br/><code>${escapeHtml(e.id)}</code></div>`
+            `<div style="font-size:12px"><b>계단 간선</b><br/><code>${escapeHtml(e.id)}</code></div>`,
           )
           .addTo(g);
       }
@@ -207,10 +199,10 @@ export default function AdminSafetyMapPage() {
             [e.a_lat, e.a_lng],
             [e.b_lat, e.b_lng],
           ],
-          { color: "#ea580c", weight: 2, opacity: 0.85 }
+          { color: "#ea580c", weight: 2, opacity: 0.85 },
         )
           .bindPopup(
-            `<div style="font-size:12px"><b>경사 간선</b> slope_grade=${e.slope_grade?.toFixed?.(3) ?? e.slope_grade}<br/><code>${escapeHtml(e.id)}</code></div>`
+            `<div style="font-size:12px"><b>경사 간선</b> slope_grade=${e.slope_grade?.toFixed?.(3) ?? e.slope_grade}<br/><code>${escapeHtml(e.id)}</code></div>`,
           )
           .addTo(g);
       }
@@ -228,7 +220,7 @@ export default function AdminSafetyMapPage() {
           weight: 1,
         })
           .bindPopup(
-            `<div style="font-size:12px"><b>경사 샘플</b><br/>${p.slope_deg.toFixed(2)}°</div>`
+            `<div style="font-size:12px"><b>경사 샘플</b><br/>${p.slope_deg.toFixed(2)}°</div>`,
           )
           .addTo(g);
       }
@@ -250,8 +242,8 @@ export default function AdminSafetyMapPage() {
           안전 데이터 미리보기
         </h1>
         <p className="text-white/40 text-xs mt-1 max-w-2xl leading-relaxed">
-          PostGIS에 적재된 CCTV 포인트, <code className="text-white/50">edges.has_stair</code>{" "}
-          계단 구간, <code className="text-white/50">edges.slope_grade</code> 경사 구간,
+          PostGIS에 적재된 CCTV 포인트, <code className="text-white/50">edges.has_stair</code> 계단
+          구간, <code className="text-white/50">edges.slope_grade</code> 경사 구간,
           <code className="text-white/50"> security_lights</code> 가로등·보안등,
           <code className="text-white/50"> slope_samples</code> 점을 밝은 단색 베이스맵(OSM·CARTO
           Light) 위에 표시합니다. 네이버 지도 API는 사용하지 않습니다. 아래에서{" "}
@@ -259,21 +251,24 @@ export default function AdminSafetyMapPage() {
           <strong className="text-white/55">지도에 보이는 영역으로 조회</strong>를 쓸 수 있습니다.
         </p>
         <p className="text-white/35 text-[11px] mt-2 max-w-2xl leading-relaxed">
-          표시 건수는 <strong className="text-white/55">입력한 위·경도 박스 안</strong>에 있는 행이며,{" "}
+          표시 건수는 <strong className="text-white/55">입력한 위·경도 박스 안</strong>에 있는
+          행이며,{" "}
           <strong className="text-white/55">레이어(CCTV / 가로등 / …)마다 같은 limit</strong>까지
-          잘립니다. 같은 구역에서도 <strong className="text-white/55">가로등·보안등이 CCTV보다 훨씬 많은 것이 일반적</strong>
+          잘립니다. 같은 구역에서도{" "}
+          <strong className="text-white/55">가로등·보안등이 CCTV보다 훨씬 많은 것이 일반적</strong>
           이라 숫자 비율이 크게 벌어질 수 있습니다.
         </p>
         <p className="text-amber-400/50 text-[11px] mt-2 max-w-2xl leading-relaxed border border-amber-500/15 rounded-lg px-3 py-2 bg-amber-500/5">
           CCTV이 0건이면 <code className="text-white/45">cctv_points</code> 테이블이 비어 있거나,
           입력한 위·경도 범위 안에 포인트가 없는 경우입니다. OSM 시드 후{" "}
           <code className="text-white/45">last_mile_backend</code>에서{" "}
-          <code className="text-white/45">./scripts/import_songpa_safety.sh</code> 로 송파 CSV(CCTV·조명)를
-          넣거나, 서울 전역 데이터는 <code className="text-white/45">import_seoul_safety_data.sh</code>{" "}
-          로 적재하세요. (기존 DB는 볼륨을 새로 만들거나 <code className="text-white/45">00_create_safety_tables.sql</code>{" "}
-          을 한 번 실행해야 테이블이 생길 수 있습니다.){" "}
-          <strong className="text-amber-200/40">경사 간선</strong>은 OSM 시드만 하면{" "}
-          <code className="text-white/45">slope_grade</code>가 0이라 안 보입니다.{" "}
+          <code className="text-white/45">./scripts/import_songpa_safety.sh</code> 로 송파
+          CSV(CCTV·조명)를 넣거나, 서울 전역 데이터는{" "}
+          <code className="text-white/45">import_seoul_safety_data.sh</code> 로 적재하세요. (기존
+          DB는 볼륨을 새로 만들거나{" "}
+          <code className="text-white/45">00_create_safety_tables.sql</code> 을 한 번 실행해야
+          테이블이 생길 수 있습니다.) <strong className="text-amber-200/40">경사 간선</strong>은 OSM
+          시드만 하면 <code className="text-white/45">slope_grade</code>가 0이라 안 보입니다.{" "}
           <code className="text-white/45">slope_latlng_samples.json</code> 임포트(
           <code className="text-white/45">import_slope_json</code> 또는 시드 파이프라인 [3/3]) 후{" "}
           <code className="text-white/45">edges.slope_grade</code>가 채워져야 합니다.
@@ -317,7 +312,8 @@ export default function AdminSafetyMapPage() {
             data.slope_edges.length >= data.limit ||
             data.slope_sample_points.length >= data.limit) && (
             <span className="text-amber-400/80 ml-2">
-              — 어떤 레이어는 상한에 도달했을 수 있습니다. limit을 늘리거나 박스를 나눠 조회해 보세요.
+              — 어떤 레이어는 상한에 도달했을 수 있습니다. limit을 늘리거나 박스를 나눠 조회해
+              보세요.
             </span>
           )}
         </p>
@@ -363,7 +359,8 @@ export default function AdminSafetyMapPage() {
             checked={showSlopeSample}
             onChange={(e) => setShowSlopeSample(e.target.checked)}
           />
-          <span className="text-[#a78bfa]">■</span> 경사 샘플 ({data?.slope_sample_points?.length ?? 0})
+          <span className="text-[#a78bfa]">■</span> 경사 샘플 (
+          {data?.slope_sample_points?.length ?? 0})
         </label>
       </div>
 
@@ -377,54 +374,56 @@ export default function AdminSafetyMapPage() {
           <TableBlock
             title="CCTV (상위 행만)"
             cols={["위도", "경도", "목적"]}
-            rows={data.cctv.slice(0, ROW_CAP).map((p) => [
-              p.lat.toFixed(6),
-              p.lng.toFixed(6),
-              p.purpose || "—",
-            ])}
+            rows={data.cctv
+              .slice(0, ROW_CAP)
+              .map((p) => [p.lat.toFixed(6), p.lng.toFixed(6), p.purpose || "—"])}
           />
           <TableBlock
             title="가로등·보안등 (상위 행만)"
             cols={["위도", "경도", "설치유형", "주소", "관리기관"]}
-            rows={data.security_lights.slice(0, ROW_CAP).map((p) => [
-              p.lat.toFixed(6),
-              p.lng.toFixed(6),
-              p.install_type || "—",
-              p.address || "—",
-              p.mgmt_org || "—",
-            ])}
+            rows={data.security_lights
+              .slice(0, ROW_CAP)
+              .map((p) => [
+                p.lat.toFixed(6),
+                p.lng.toFixed(6),
+                p.install_type || "—",
+                p.address || "—",
+                p.mgmt_org || "—",
+              ])}
           />
           <TableBlock
             title="계단 간선 (상위 행만)"
             cols={["id", "a_lat", "a_lng", "b_lat", "b_lng"]}
-            rows={data.stair_edges.slice(0, ROW_CAP).map((e) => [
-              e.id,
-              e.a_lat.toFixed(5),
-              e.a_lng.toFixed(5),
-              e.b_lat.toFixed(5),
-              e.b_lng.toFixed(5),
-            ])}
+            rows={data.stair_edges
+              .slice(0, ROW_CAP)
+              .map((e) => [
+                e.id,
+                e.a_lat.toFixed(5),
+                e.a_lng.toFixed(5),
+                e.b_lat.toFixed(5),
+                e.b_lng.toFixed(5),
+              ])}
           />
           <TableBlock
             title="경사 간선 (상위 행만)"
             cols={["id", "slope_grade", "a_lat", "a_lng", "b_lat", "b_lng"]}
-            rows={data.slope_edges.slice(0, ROW_CAP).map((e) => [
-              e.id,
-              String(e.slope_grade?.toFixed(3) ?? ""),
-              e.a_lat.toFixed(5),
-              e.a_lng.toFixed(5),
-              e.b_lat.toFixed(5),
-              e.b_lng.toFixed(5),
-            ])}
+            rows={data.slope_edges
+              .slice(0, ROW_CAP)
+              .map((e) => [
+                e.id,
+                String(e.slope_grade?.toFixed(3) ?? ""),
+                e.a_lat.toFixed(5),
+                e.a_lng.toFixed(5),
+                e.b_lat.toFixed(5),
+                e.b_lng.toFixed(5),
+              ])}
           />
           <TableBlock
             title="경사 샘플 점 (상위 행만)"
             cols={["위도", "경도", "slope_deg"]}
-            rows={data.slope_sample_points.slice(0, ROW_CAP).map((p) => [
-              p.lat.toFixed(6),
-              p.lng.toFixed(6),
-              p.slope_deg.toFixed(2),
-            ])}
+            rows={data.slope_sample_points
+              .slice(0, ROW_CAP)
+              .map((p) => [p.lat.toFixed(6), p.lng.toFixed(6), p.slope_deg.toFixed(2)])}
           />
         </div>
       )}
@@ -432,15 +431,7 @@ export default function AdminSafetyMapPage() {
   );
 }
 
-function TableBlock({
-  title,
-  cols,
-  rows,
-}: {
-  title: string;
-  cols: string[];
-  rows: string[][];
-}) {
+function TableBlock({ title, cols, rows }: { title: string; cols: string[]; rows: string[][] }) {
   return (
     <div>
       <h2 className="text-white/50 text-[11px] tracking-widest mb-2">{title}</h2>
@@ -458,10 +449,7 @@ function TableBlock({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td
-                  colSpan={cols.length}
-                  className="px-2 py-3 text-white/30 italic"
-                >
+                <td colSpan={cols.length} className="px-2 py-3 text-white/30 italic">
                   행 없음
                 </td>
               </tr>

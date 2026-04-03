@@ -10,8 +10,9 @@ if [[ -z "$DB_URL" ]]; then
   exit 1
 fi
 
-RAW_DIR="${RAW_DIR:-$ROOT_DIR/data/raw}"
-DERIVED_DIR="${DERIVED_DIR:-$ROOT_DIR/data/derived}"
+# 공공포털 전국 CSV 원본·필터 산출물 (용량 큼 → raw/README.md, .gitignore 참고)
+RAW_DIR="${RAW_DIR:-$ROOT_DIR/raw/seoul_national}"
+DERIVED_DIR="${DERIVED_DIR:-$ROOT_DIR/raw/derived}"
 
 NATIONAL_CCTV_CSV="${NATIONAL_CCTV_CSV:-$RAW_DIR/national_cctv.csv}"
 SECURITY_LIGHTS_CSV="${SECURITY_LIGHTS_CSV:-$RAW_DIR/security_lights.csv}"

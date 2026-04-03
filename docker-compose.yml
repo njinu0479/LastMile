@@ -49,7 +49,7 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/lastmile?sslmode=disable
       # 리포 내 기본 경로 (볼륨 /app 기준)
-      OSM_FILE: /app/scripts/seoul_all.json
+      OSM_FILE: /app/raw/osm/seoul_all.json
       SLOPE_JSON: /app/scripts/slope_latlng_samples.json
       # 송파 CSV가 없으면 [2/3]은 자동 SKIP. 강제 생략: SKIP_SONGPA=1, SKIP_SLOPE=1
     volumes:
@@ -64,8 +64,9 @@ services:
     depends_on:
       - backend
     environment:
-      # 다른 PC에서 접속해도 localhost로 치지 않도록, 백엔드 도메인을 고정
-      VITE_API_URL: ${VITE_API_URL:-https://lastmilebe.njinu.kr}
+      # Vite는 빌드/ dev 서버 기동 시 이 값을 클라이언트에 박습니다.
+      # 기본을 프로덕션 도메인으로 두면 로컬 compose 백엔드(8081)가 아니라 원격 API로 가서 404가 납니다.
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8081}
       VITE_NAVER_MAP_CLIENT_ID: ${VITE_NAVER_MAP_CLIENT_ID:-}
     ports:
       - "${FRONTEND_PORT:-5173}:5173"

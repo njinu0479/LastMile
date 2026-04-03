@@ -18,7 +18,7 @@ const SelectTrigger = React.forwardRef<
       "flex h-9 w-full items-center justify-between rounded-md border border-white/10 bg-white/[0.02] px-3 py-2 text-[10px] tracking-widest text-white/70",
       "ring-offset-[hsl(var(--background))] focus:outline-none focus:ring-2 focus:ring-[#4ade80]/40 focus:ring-offset-2",
       "disabled:cursor-not-allowed disabled:opacity-50",
-      className
+      className,
     )}
     {...props}
   >
@@ -71,15 +71,17 @@ const SelectContent = React.forwardRef<
         "text-white/70 shadow-2xl backdrop-blur-sm",
         "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
-        position === "popper" &&
-          "data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1",
-        className
+        position === "popper" && "data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1",
+        className,
       )}
       {...props}
     >
       <SelectScrollUpButton />
       <SelectPrimitive.Viewport
-        className={cn("p-1", position === "popper" && "w-full min-w-[var(--radix-select-trigger-width)]")}
+        className={cn(
+          "p-1",
+          position === "popper" && "w-full min-w-[var(--radix-select-trigger-width)]",
+        )}
       >
         {children}
       </SelectPrimitive.Viewport>
@@ -111,7 +113,7 @@ const SelectItem = React.forwardRef<
       "relative flex w-full cursor-default select-none items-center rounded-lg py-2 pl-8 pr-2 text-xs outline-none",
       "data-[highlighted]:bg-white/[0.06] data-[highlighted]:text-white",
       "data-[state=checked]:bg-[#4ade80]/10 data-[state=checked]:text-[#4ade80]",
-      className
+      className,
     )}
     {...props}
   >
@@ -147,4 +149,3 @@ export {
   SelectItem,
   SelectSeparator,
 };
-

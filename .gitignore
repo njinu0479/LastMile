@@ -1,16 +1,20 @@
+# ── 비밀·로컬 설정 (커밋 금지) ─────────────────────────────────
 .env
 .env.*
 !.env.example
+!.env.sample
 !.env.*.example
 
-# OS / editor
+# ── OS / 에디터 ─────────────────────────────────────────────────
 .DS_Store
+Thumbs.db
 .idea/
 .vscode/
 *.swp
 *.swo
+*~
 
-# Node
+# ── Node (모노레포 전역) ────────────────────────────────────────
 **/node_modules/
 **/dist/
 **/dist-ssr/
@@ -19,26 +23,46 @@
 **/.next/
 **/coverage/
 **/*.tsbuildinfo
+.eslintcache
+.prettiercache
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Go
+# ── Go ──────────────────────────────────────────────────────────
 **/*.exe
 **/*.test
-**/*.out
 **/bin/
 **/tmp/
+coverage.out
+coverage.html
+*.coverprofile
+cpu.prof
+mem.prof
 
-# Docker / compose
+# ── Python (스크립트용 venv 등) ─────────────────────────────────
+**/.venv/
+**/.venv_*/
+**/venv/
+__pycache__/
+*.py[cod]
+.Python
+
+# ── Docker ──────────────────────────────────────────────────────
 **/.docker/
 
-# Local data / dumps (project-specific)
+# ── 로컬 덤프·DB 파일 (리포에 올리지 않음) ───────────────────────
+# 주의: 이름이 data 인 모든 디렉터리를 제외함(우발적 덤프 방지).
 data/
 **/data/
 *.sqlite
+*.sqlite3
 *.db
 *.dump
 *.backup
 
+# SBOM·스캔 산출물(선택 생성 시)
+sbom/
+*.spdx.json
+*-cyclonedx.json

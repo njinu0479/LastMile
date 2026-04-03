@@ -1,8 +1,20 @@
 .env
+.env.local
 last_mile_server
-# OSM/seed artifacts (keep repo JSON allowed elsewhere)
+
+# OSM/시드용 JSON (용량·로컬 전용) — slope 샘플만 예외
 scripts/*.json
-# import_slope_json 입력 (GeoJSON에서 변환)
 !scripts/slope_latlng_samples.json
 
+# 대용량 원시 추출물 (raw/README.md)
+raw/osm/*.json
+raw/slope/slope.json
+raw/seoul_national/*.csv
+raw/derived/*
+!raw/derived/.gitkeep
+
+# Python (경사 GeoJSON 변환 등)
 scripts/.venv_slope/
+
+# 로컬 로그
+*.log

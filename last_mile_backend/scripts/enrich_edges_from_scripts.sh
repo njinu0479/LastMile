@@ -15,7 +15,7 @@
 # 환경 변수:
 #   SKIP_SONGPA=1   CCTV·보안등 단계 생략
 #   SKIP_SLOPE=1    경사 단계 생략
-#   SLOPE_JSON      기본 scripts/slope_latlng_samples.json (GeoJSON slope.json 은 변환 필요)
+#   SLOPE_JSON      기본 scripts/slope_latlng_samples.json (GeoJSON은 raw/slope/slope.json → 변환 필요)
 #   CCTV_CSV, LIGHTS_CSV — import_songpa_safety.sh 와 동일
 
 set -euo pipefail
@@ -41,7 +41,7 @@ else
 	SLOPE_JSON="${SLOPE_JSON:-$ROOT_DIR/scripts/slope_latlng_samples.json}"
 	if [[ ! -f "$SLOPE_JSON" ]]; then
 		echo "======== [2/2] 경사: 파일 없음 → SKIP ($SLOPE_JSON) ========"
-		echo "        GeoJSON slope.json 만 있다면: scripts/.venv_slope/bin/python scripts/convert_slope_geojson_to_samples.py -i scripts/slope.json -o scripts/slope_latlng_samples.json" >&2
+		echo "        GeoJSON slope.json 만 있다면: scripts/.venv_slope/bin/python scripts/convert_slope_geojson_to_samples.py -i raw/slope/slope.json -o scripts/slope_latlng_samples.json" >&2
 	else
 		echo "======== [2/2] 경사 샘플 → edges.slope_grade ($SLOPE_JSON) ========"
 		go run ./cmd/import_slope_json -f "$SLOPE_JSON"

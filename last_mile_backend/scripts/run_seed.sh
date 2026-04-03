@@ -1,11 +1,12 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # scripts/run_seed.sh
 # 서울 4구역 OSM 데이터 시딩 + 구역별 리포트 + 종합 리포트 생성
 
-cd /Users/hold_0n_tight/Desktop/LastMile_Project/last_mile_backend
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-REPORT_DIR="scripts/reports"
+REPORT_DIR="$ROOT_DIR/var/reports"
 SUMMARY_FILE="$REPORT_DIR/summary_${TIMESTAMP}.txt"
 
 mkdir -p "$REPORT_DIR"
@@ -28,7 +29,7 @@ echo "" | tee -a "$SUMMARY_FILE"
 for i in "${!REGIONS[@]}"; do
     REGION="${REGIONS[$i]}"
     NAME="${REGION_NAMES[$i]}"
-    FILE="scripts/${REGION}.json"
+    FILE="$ROOT_DIR/raw/osm/${REGION}.json"
     REGION_REPORT="$REPORT_DIR/${REGION}_${TIMESTAMP}.txt"
 
     echo "──────────────────────────────────────────────" | tee -a "$SUMMARY_FILE"

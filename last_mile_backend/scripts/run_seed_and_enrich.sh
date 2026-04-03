@@ -18,7 +18,7 @@
 #   ./scripts/enrich_edges_from_scripts.sh
 #
 # 환경 변수:
-#   OSM_FILE          시드용 OSM JSON (기본: scripts/seoul_all.json)
+#   OSM_FILE          시드용 OSM JSON (기본: raw/osm/seoul_all.json)
 #   SKIP_SONGPA=1, SKIP_SLOPE=1, SLOPE_JSON (기본 slope_latlng_samples.json), CCTV_CSV, LIGHTS_CSV
 
 set -euo pipefail
@@ -31,7 +31,7 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   exit 1
 fi
 
-OSM_FILE="${OSM_FILE:-scripts/seoul_all.json}"
+OSM_FILE="${OSM_FILE:-raw/osm/seoul_all.json}"
 if [[ "${OSM_FILE}" != /* ]]; then
   OSM_FILE="${ROOT_DIR}/${OSM_FILE}"
 fi

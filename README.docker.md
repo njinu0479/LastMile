@@ -2,32 +2,37 @@
 
 ### 준비물
 - Docker + Docker Compose v2
+- 리포 루트에 `.env` (없으면 `cp .env.example .env` 후 수정)
 
 ### 실행
 
 ```bash
-cd .
 docker compose up --build
 ```
 
-- 프론트엔드: `http://localhost:5173`
-- 백엔드: `http://localhost:8081` (기본 호스트 포트; Swagger: `/swagger/index.html`) — 호스트 `8080`은 Jenkins 등과 겹치기 쉬워 Compose 기본을 `8081`로 둡니다.
-- DB: `localhost:5433` (user/pass: `postgres/postgres`, db: `lastmile`)
+- 프론트: `http://localhost:5173`
+- 백엔드: `http://localhost:8081` (Swagger: `/swagger/index.html`) — `BACKEND_PORT`로 변경
+- DB: `localhost:5433` (`postgres` / `POSTGRES_PASSWORD`, db: `lastmile`)
 
-### 환경 변수 오버라이드 (선택)
+### 환경 변수
 
-`docker-compose.yml` 옆(리포지토리 루트)에 `.env`를 만들어 아래 값을 오버라이드할 수 있어요:
+- **목록·설명·플레이스홀더**는 리포 루트 **`.env.example`** 한 파일에 모아 두었습니다.
+- Compose는 **같은 디렉터리의 `.env`**를 읽어 `docker-compose.yml` 안의 `${VAR}` 치환과 서비스 `environment`에 넘깁니다.
+- 백엔드 컨테이너의 `DATABASE_URL`은 compose 파일에서 `db` 호스트로 고정되어 있으며, 루트 `.env`의 `DATABASE_URL`은 **호스트에서 `go run` 할 때** 주로 씁니다.
+
+자주 바꾸는 값 예시는 `.env.example`을 참고하면 됩니다. (아래는 요약)
 
 ```bash
-JWT_REFRESH_SECRET=change-me-to-a-secret-at-least-32-chars-long-please
-ADMIN_SIGNUP_CODE=your-admin-invite-code
-NAVER_CLIENT_ID=...
-NAVER_CLIENT_SECRET=...
-VITE_NAVER_MAP_CLIENT_ID=...
+POSTGRES_PASSWORD=postgres
 DB_PORT=5433
 BACKEND_PORT=8081
 FRONTEND_PORT=5173
-POSTGRES_PASSWORD=postgres
+JWT_REFRESH_SECRET=change-me-to-a-secret-at-least-32-chars-long-please
+NAVER_CLIENT_ID=
+NAVER_CLIENT_SECRET=
+ADMIN_SIGNUP_CODE=
+VITE_API_URL=http://localhost:8081
+VITE_NAVER_MAP_CLIENT_ID=
 ```
 
 #### 중요: `.env`의 `$` 문자
@@ -57,7 +62,7 @@ docker compose down -v
 `docker compose --profile manual run --rm seed` 는 **`Dockerfile.seed`** 이미지로 아래를 **한 번에** 실행합니다.
 
 1. **OSM → `nodes`, `edges`** (`cmd/seed`) — 계단(`has_stair`)은 여기서 반영  
-2. **`scripts/송파구_CCTV.csv` + `scripts/송파구_조명 시설_20211122.csv`가 있으면** → `import_songpa_safety.sh` → POI 적재 + `10_update_edge_safety_density.sql` 로 **간선 밀도** 갱신  
+2. **`raw/songpa/songpa_cctv*.csv` + `raw/songpa/songpa_lights_20211122.csv`(또는 동일 형식 파일명)가 있으면** → `import_songpa_safety.sh` → POI 적재 + `10_update_edge_safety_density.sql` 로 **간선 밀도** 갱신  
 3. **`scripts/slope_latlng_samples.json`이 있으면** → `import_slope_json` → **경사 샘플 → `edges.slope_grade`**
 
 CSV나 경사 JSON이 없으면 해당 단계는 **자동 SKIP** 되고, 나머지는 그대로 진행됩니다.
@@ -70,7 +75,7 @@ docker compose --profile manual run --rm seed
 
 ### 한 번에: 시드 + scripts 보강 (호스트에 Go·psql·python 직접 설치 시)
 
-**순서:** (1) OSM → `nodes` 먼저, `edges` 다음 (`cmd/seed`) → (2) `scripts/`의 CCTV·보안등 CSV, `slope.json`으로 **기존 간선 속성만** 갱신 (새 노드/엣지 생성 없음).
+**순서:** (1) OSM → `nodes` 먼저, `edges` 다음 (`cmd/seed`) → (2) `raw/songpa/` CCTV·조명 CSV, `scripts/slope_latlng_samples.json`(또는 `raw/slope/slope.json` 변환 후)로 **기존 간선 속성만** 갱신 (새 노드/엣지 생성 없음).
 
 - **계단(`has_stair`)**: 별도 CSV 없음. OSM `highway=steps`는 (1) 시드에서 반영됩니다.
 
@@ -97,7 +102,7 @@ export DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmod
 
 ### 송파구 CCTV·가로등만 (선택)
 
-`last_mile_backend/scripts/`의 `송파구_CCTV.csv`, `송파구_조명 시설_20211122.csv` → `edges.light_density` / `cctv_density`. **호스트에 `psql`, `python3` 필요.**
+`last_mile_backend/raw/songpa/`의 `songpa_cctv*.csv`, `songpa_lights_*.csv` → `edges.light_density` / `cctv_density`. **호스트에 `psql`, `python3` 필요.**
 
 ```bash
 cd last_mile_backend
