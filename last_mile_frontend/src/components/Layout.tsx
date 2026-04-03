@@ -245,7 +245,7 @@ export default function Layout() {
         </header>
 
         {/* 페이지 콘텐츠 */}
-        <main className="flex-1 overflow-auto relative">
+        <main className="flex flex-1 flex-col overflow-auto relative min-h-0 pb-20 md:pb-0">
           {/* 배경 도트 패턴 */}
           <div
             className="absolute inset-0 pointer-events-none opacity-[0.025]"
@@ -254,7 +254,7 @@ export default function Layout() {
               backgroundSize: "28px 28px",
             }}
           />
-          <div className="relative z-10 h-full">
+          <div className="relative z-10 flex w-full min-h-0 flex-1 flex-col">
             <Outlet />
           </div>
         </main>

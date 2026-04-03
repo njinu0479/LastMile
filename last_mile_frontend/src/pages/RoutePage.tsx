@@ -77,6 +77,20 @@ function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number) {
   );
 }
 
+/** 원본 꼭짓점이 많을 때 균등 샘플링 — 항상 출발/도착 정확히 유지 */
+function decimateCoords(coords: [number, number][], maxVertices: number): [number, number][] {
+  if (coords.length <= maxVertices || maxVertices < 2) return coords;
+  const n = coords.length;
+  const out: [number, number][] = [];
+  for (let k = 0; k < maxVertices; k++) {
+    const idx = Math.round((k / (maxVertices - 1)) * (n - 1));
+    out.push(coords[idx]!);
+  }
+  out[0] = coords[0]!;
+  out[out.length - 1] = coords[n - 1]!;
+  return out;
+}
+
 function smoothRoute(
   coords: [number, number][],
   segmentsPerEdge = 5,
@@ -86,6 +100,7 @@ function smoothRoute(
 
   const out: [number, number][] = [];
   out.push(coords[0]!);
+  const last = coords[coords.length - 1]!;
 
   for (let i = 0; i < coords.length - 1; i++) {
     if (out.length >= maxPoints) break;
@@ -105,14 +120,110 @@ function smoothRoute(
     }
   }
 
-  // 마지막 점은 정확히 유지
-  const last = coords[coords.length - 1]!;
+  // 상한에 걸려 중간에서 끊기면 도착지가 빠져 “끊긴 경로”로 보인다 → 도착은 항상 반영
   const lastOut = out[out.length - 1]!;
   const sameAsLast =
     Math.abs(lastOut[0] - last[0]) < 1e-10 && Math.abs(lastOut[1] - last[1]) < 1e-10;
-  if (!sameAsLast && out.length < maxPoints) out.push(last);
+  if (!sameAsLast) {
+    if (out.length >= maxPoints) {
+      out[out.length - 1] = last;
+    } else {
+      out.push(last);
+    }
+  }
 
   return out;
+}
+
+/** 네이버 역지오코딩 응답 → Place (index.html에 submodules=geocoder 필요) */
+function placeFromReverseGeocode(lat: number, lng: number, response: unknown): Place {
+  const coordLine = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  const r = response as {
+    v2?: {
+      status?: string;
+      addresses?: Array<{ roadAddress?: string; jibunAddress?: string }>;
+    };
+    result?: {
+      items?: Array<{ address?: string; isRoadAddress?: boolean }>;
+    };
+  };
+
+  const firstV2 = r?.v2?.addresses?.[0];
+  const roadV2 = firstV2?.roadAddress?.trim() ?? "";
+  const jibunV2 = firstV2?.jibunAddress?.trim() ?? "";
+  if (roadV2 || jibunV2) {
+    const parts = [roadV2, jibunV2].filter((x, i, a) => x && a.indexOf(x) === i);
+    const combined = parts.join(" · ");
+    const primary = roadV2 || jibunV2;
+    return {
+      name: primary || "지도에서 선택한 위치",
+      address: combined || coordLine,
+      lat,
+      lng,
+    };
+  }
+
+  const items = r?.result?.items;
+  if (items && items.length > 0) {
+    const roadItem = items.find((i) => i.isRoadAddress);
+    const lotItem = items.find((i) => !i.isRoadAddress);
+    const road = roadItem?.address?.trim() ?? "";
+    const jibun = lotItem?.address?.trim() ?? "";
+    const parts = [road, jibun].filter((x, i, a) => x && a.indexOf(x) === i);
+    const combined = parts.join(" · ");
+    const primary = road || jibun || items[0]!.address?.trim() || "";
+    return {
+      name: primary || "지도에서 선택한 위치",
+      address: combined || primary || coordLine,
+      lat,
+      lng,
+    };
+  }
+
+  return {
+    name: "지도에서 선택한 위치",
+    address: coordLine,
+    lat,
+    lng,
+  };
+}
+
+function reverseGeocodeToPlace(lat: number, lng: number): Promise<Place> {
+  return new Promise((resolve) => {
+    if (typeof window.naver === "undefined") {
+      resolve({
+        name: "지도에서 선택한 위치",
+        address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        lat,
+        lng,
+      });
+      return;
+    }
+    const latlng = new window.naver.maps.LatLng(lat, lng);
+    const coordFallback: Place = {
+      name: "지도에서 선택한 위치",
+      address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      lat,
+      lng,
+    };
+    const finish = (response: unknown) => {
+      const place = placeFromReverseGeocode(lat, lng, response ?? {});
+      const stillCoord =
+        place.address === coordFallback.address ||
+        /^-?\d+\.?\d*\s*,\s*-?\d+\.?\d*$/.test(place.address.trim());
+      resolve(stillCoord ? coordFallback : place);
+    };
+    // 공식 문서: reverseGeocode는 location + response.result.items[].address
+    window.naver.maps.Service.reverseGeocode({ location: latlng }, (status, response) => {
+      if (status === window.naver.maps.Service.Status.OK) {
+        finish(response);
+        return;
+      }
+      window.naver.maps.Service.reverseGeocode({ coords: latlng }, (_s2, r2) => {
+        finish(r2 ?? response);
+      });
+    });
+  });
 }
 
 // ── 컴포넌트 ────────────────────────────────────────────────────
@@ -135,6 +246,12 @@ export default function RoutePage() {
   const [destination, setDestination]       = useState<Place | null>(null);
   const [originResults, setOriginResults]   = useState<Place[]>([]);
   const [destResults, setDestResults]       = useState<Place[]>([]);
+
+  const [mapPickMode, setMapPickMode] = useState<"none" | "origin" | "destination">("none");
+  const [geocodeBusy, setGeocodeBusy] = useState(false);
+  const [naverMapJsReady, setNaverMapJsReady] = useState(
+    () => typeof window !== "undefined" && typeof window.naver !== "undefined"
+  );
 
   // 가중치
   const [weights, setWeights] = useState<Record<string, number>>({
@@ -191,6 +308,7 @@ useEffect(() => {
       mapTypeControl: false,
       scaleControl: false,
     });
+    setNaverMapJsReady(true);
   };
 
   if (typeof window.naver !== "undefined") {
@@ -205,6 +323,77 @@ useEffect(() => {
     return () => clearInterval(interval);
   }
 }, []);
+
+  // 지도에서 출발/도착 찍기
+  useEffect(() => {
+    const map = naverMapRef.current;
+    if (!map || typeof window.naver === "undefined" || mapPickMode === "none") return;
+
+    const listener = window.naver.maps.Event.addListener(
+      map,
+      "click",
+      (e: { coord: { lat(): number; lng(): number } }) => {
+        const lat = e.coord.lat();
+        const lng = e.coord.lng();
+        const mode = mapPickMode;
+        setMapPickMode("none");
+        setGeocodeBusy(true);
+        void (async () => {
+          try {
+            const place = await reverseGeocodeToPlace(lat, lng);
+            if (mode === "origin") {
+              setOrigin(place);
+              setOriginQuery(place.address);
+              setOriginResults([]);
+            } else {
+              setDestination(place);
+              setDestQuery(place.address);
+              setDestResults([]);
+            }
+            setRoutes([]);
+            setSelectedRoute(null);
+            setError("");
+            map.setCenter(new window.naver.maps.LatLng(lat, lng));
+          } finally {
+            setGeocodeBusy(false);
+          }
+        })();
+      }
+    );
+
+    return () => {
+      window.naver.maps.Event.removeListener(listener);
+    };
+  }, [mapPickMode]);
+
+  // 컨테이너 크기 변경(모바일 세로 레이아웃 등) 후 타일이 비지 않도록
+  useEffect(() => {
+    const onResize = () => {
+      const map = naverMapRef.current;
+      if (!map || typeof window.naver === "undefined") return;
+      const E = window.naver.maps.Event as unknown as {
+        trigger?: (target: object, eventName: string) => void;
+      };
+      E.trigger?.(map as unknown as object, "resize");
+    };
+
+    let ro: ResizeObserver | null = null;
+    const tid = window.setTimeout(() => {
+      const el = mapRef.current;
+      if (el && typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(onResize);
+        ro.observe(el);
+      }
+      onResize();
+    }, 0);
+
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.clearTimeout(tid);
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+    };
+  }, []);
 
   // ── 경로 Polyline 렌더링 ──────────────────────────────────────
   useEffect(() => {
@@ -222,11 +411,17 @@ useEffect(() => {
       return aSel - bSel;
     });
 
+    const SMOOTH_PER_EDGE = 3;
+    const MAX_POLY_POINTS = 4500;
+
     orderedRoutes.forEach((route) => {
-      const rawCoords = route.coordinates;
-      // 너무 많은 보간점은 화살표가 과밀해져 색이 “어둡게” 뭉개져 보일 수 있어,
-      // 보간 강도를 낮춘다.
-      const coords = smoothRoute(rawCoords, 3, 600);
+      let rawCoords = route.coordinates;
+      // 보간 후 점 개수 ≈ (원본 꼭짓점 수) × SMOOTH_PER_EDGE — 긴 경로는 먼저 샘플링해 전 구간이 들어가게 한다.
+      const maxRawVerts = Math.max(2, Math.floor(MAX_POLY_POINTS / SMOOTH_PER_EDGE) - 2);
+      if (rawCoords.length > maxRawVerts) {
+        rawCoords = decimateCoords(rawCoords, maxRawVerts);
+      }
+      const coords = smoothRoute(rawCoords, SMOOTH_PER_EDGE, MAX_POLY_POINTS);
       const path = coords.map(([lat, lng]) => new window.naver.maps.LatLng(lat, lng));
 
       const isSelected = selectedRoute?.type === route.type;
@@ -545,9 +740,15 @@ useEffect(() => {
   }, [weights, origin, destination, runRouteRequest]);
 
   return (
-    <div className="h-screen flex flex-col md:flex-row bg-[hsl(var(--background))]">
+    <div
+      className="
+        flex w-full min-h-0 flex-1 flex-col md:flex-row bg-[hsl(var(--background))]
+        max-md:min-h-[calc(100dvh-8.5rem)]
+        md:h-[calc(100dvh-3.5rem)] md:max-h-[calc(100dvh-3.5rem)]
+      "
+    >
       {/* ── 좌측 패널 ── */}
-      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto">
+      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto max-md:max-h-[42vh]">
         <div className="p-6 border-b border-white/5">
           <h2 className="text-white/60 text-xs tracking-[0.3em] mb-4">
             경로 찾기
@@ -560,6 +761,7 @@ useEffect(() => {
             selected={origin}
             results={originResults}
             onChange={(q) => {
+              setMapPickMode("none");
               setOriginQuery(q);
               setOrigin(null);
               searchPlaces(q, true);
@@ -580,6 +782,7 @@ useEffect(() => {
               selected={destination}
               results={destResults}
               onChange={(q) => {
+                setMapPickMode("none");
                 setDestQuery(q);
                 setDestination(null);
                 searchPlaces(q, false);
@@ -592,6 +795,45 @@ useEffect(() => {
               placeholder="장소 또는 주소 검색"
             />
           </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={mapPickMode === "origin" ? "default" : "outline"}
+              disabled={!naverMapJsReady || geocodeBusy}
+              className={
+                mapPickMode === "origin"
+                  ? "text-xs"
+                  : "text-xs border-white/15 bg-transparent text-white/65 hover:bg-white/[0.06]"
+              }
+              onClick={() =>
+                setMapPickMode((m) => (m === "origin" ? "none" : "origin"))
+              }
+            >
+              출발지 · 지도에서 찍기
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={mapPickMode === "destination" ? "default" : "outline"}
+              disabled={!naverMapJsReady || geocodeBusy}
+              className={
+                mapPickMode === "destination"
+                  ? "text-xs"
+                  : "text-xs border-white/15 bg-transparent text-white/65 hover:bg-white/[0.06]"
+              }
+              onClick={() =>
+                setMapPickMode((m) => (m === "destination" ? "none" : "destination"))
+              }
+            >
+              도착지 · 지도에서 찍기
+            </Button>
+          </div>
+          <p className="text-white/25 text-[10px] mt-2 leading-relaxed">
+            버튼을 켠 뒤 지도를 탭하면 해당 위치의 주소가 출발/도착란에 들어갑니다. 다시 누르면 선택 모드가
+            꺼집니다.
+          </p>
         </div>
 
         {/* 가중치 슬라이더 */}
@@ -695,9 +937,28 @@ useEffect(() => {
         )}
       </aside>
 
-      {/* ── 지도 영역 ── */}
-      <div className="flex-1 relative">
-        <div ref={mapRef} className="w-full h-full" />
+      {/* ── 지도 영역 (모바일: 최소 높이 보장 + absolute로 타일이 꽉 차게) ── */}
+      <div className="relative w-full flex-1 min-h-0 max-md:min-h-[min(46dvh,420px)]">
+        <div
+          ref={mapRef}
+          className={`absolute inset-0 h-full w-full md:relative md:h-full ${
+            mapPickMode !== "none" ? "cursor-crosshair" : ""
+          }`}
+        />
+
+        {mapPickMode !== "none" && naverMapJsReady && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-[500] max-w-[min(92%,360px)] -translate-x-1/2 rounded-full border border-[#4ade80]/35 bg-[#0a0f1e]/92 px-4 py-2 text-center text-[11px] text-[#4ade80] shadow-lg backdrop-blur-sm">
+            {mapPickMode === "origin" ? "출발지" : "도착지"}를 지도에서 탭하세요
+          </div>
+        )}
+
+        {geocodeBusy && (
+          <div className="absolute inset-0 z-[400] flex items-center justify-center bg-black/25 backdrop-blur-[1px]">
+            <span className="rounded-lg border border-white/10 bg-[#0a0f1e]/90 px-4 py-2 text-white/80 text-xs">
+              주소를 불러오는 중…
+            </span>
+          </div>
+        )}
 
         {/* 지도 로드 전 안내 */}
         {typeof window.naver === "undefined" && (
@@ -748,6 +1009,12 @@ function SearchField({
           className={selected ? "border-[#4ade80]/40" : "border-white/10"}
         />
       </div>
+
+      {selected?.address?.trim() && selected.address.trim() !== query.trim() && (
+        <p className="mt-1.5 text-[10px] leading-snug text-white/45 pl-1 border-l-2 border-[#4ade80]/25 pl-2">
+          {selected.address}
+        </p>
+      )}
 
       {/* 검색 결과 드롭다운 */}
       {results.length > 0 && (

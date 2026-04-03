@@ -108,6 +108,34 @@ useEffect(() => {
   }
 }, []);
 
+  useEffect(() => {
+    const onResize = () => {
+      const map = naverMapRef.current;
+      if (!map || typeof window.naver === "undefined") return;
+      const E = window.naver.maps.Event as unknown as {
+        trigger?: (target: object, eventName: string) => void;
+      };
+      E.trigger?.(map as unknown as object, "resize");
+    };
+
+    let ro: ResizeObserver | null = null;
+    const tid = window.setTimeout(() => {
+      const el = mapRef.current;
+      if (el && typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(onResize);
+        ro.observe(el);
+      }
+      onResize();
+    }, 0);
+
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.clearTimeout(tid);
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+    };
+  }, []);
+
   // 내 제보 기록/제한 정보 초기 로딩 + 주기 갱신(승인/반려 반영)
   useEffect(() => {
     void refreshMyMeta();
@@ -227,9 +255,15 @@ useEffect(() => {
   };
 
   return (
-    <div className="h-screen flex flex-col md:flex-row bg-[hsl(var(--background))]">
+    <div
+      className="
+        flex w-full min-h-0 flex-1 flex-col md:flex-row bg-[hsl(var(--background))]
+        max-md:min-h-[calc(100dvh-8.5rem)]
+        md:h-[calc(100dvh-3.5rem)] md:max-h-[calc(100dvh-3.5rem)]
+      "
+    >
       {/* ── 좌측 패널 ── */}
-      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto">
+      <aside className="w-full md:w-80 flex-shrink-0 flex flex-col border-r border-white/10 overflow-y-auto max-md:max-h-[42vh]">
         {/* 헤더 */}
         <div className="p-6 border-b border-white/5">
           <h2 className="text-white/60 text-xs tracking-[0.3em] mb-1">
@@ -464,8 +498,8 @@ useEffect(() => {
       </aside>
 
       {/* ── 지도 ── */}
-      <div className="flex-1 relative">
-        <div ref={mapRef} className="w-full h-full" />
+      <div className="relative w-full flex-1 min-h-0 max-md:min-h-[min(46dvh,420px)]">
+        <div ref={mapRef} className="absolute inset-0 h-full w-full md:relative md:h-full" />
         {pathPoints.length === 0 && (
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-sm text-white/50 text-xs px-4 py-2 rounded-full border border-white/10">
             지도를 클릭해서 경로 점을 2개 이상 찍어주세요

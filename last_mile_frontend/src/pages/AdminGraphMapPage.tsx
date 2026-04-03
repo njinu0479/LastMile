@@ -3,9 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { spatialAPI } from "../api/client";
+import {
+  RegionQueryControls,
+  type RegionQueryControlsHandle,
+} from "../components/admin/RegionQueryControls";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
+import type { BBoxStrings } from "../lib/adminMapRegion";
 
 type GraphContextPayload = Awaited<ReturnType<typeof spatialAPI.getGraphContext>>["data"];
 
@@ -20,9 +25,19 @@ const NODE_COLORS: Record<string, string> = {
 
 const ADDED_NODE_COLOR = "#3b82f6"; // 파란색: 승인/관리자 생성 노드(gw_*, admin_*)
 
+const DEFAULT_BBOX: BBoxStrings = {
+  minLat: "37.48",
+  minLng: "126.92",
+  maxLat: "37.58",
+  maxLng: "127.14",
+};
+
 export default function AdminGraphMapPage() {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const regionQueryRef = useRef<RegionQueryControlsHandle | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [pickCenterOnMap, setPickCenterOnMap] = useState(false);
   const nodeLayerRef = useRef<L.LayerGroup | null>(null);
   const edgeLayerRef = useRef<L.LayerGroup | null>(null);
   const overlayLayerRef = useRef<L.LayerGroup | null>(null);
@@ -36,10 +51,7 @@ export default function AdminGraphMapPage() {
   // (사용자가 input으로 더 조절할 수도 있음)
   // 너무 큰 BBox는 응답이 수십만 노드/엣지로 폭증해 백엔드/브라우저 모두 렉/재시작 위험이 크다.
   // 기본은 “작은” 서울 일부로 설정한다. (필요시 사용자가 확대)
-  const [minLat, setMinLat] = useState("37.48");
-  const [minLng, setMinLng] = useState("126.92");
-  const [maxLat, setMaxLat] = useState("37.58");
-  const [maxLng, setMaxLng] = useState("127.14");
+  const [bbox, setBbox] = useState<BBoxStrings>(() => ({ ...DEFAULT_BBOX }));
 
   // 렌더링 캡(백엔드 응답 자체를 줄이진 못하지만, Leaflet 렌더링 비용은 제어)
   // 0 또는 음수면 “전체 표시”
@@ -52,7 +64,6 @@ export default function AdminGraphMapPage() {
   const [editMode, setEditMode] = useState(false);
   const [editInfo, setEditInfo] = useState<string>("");
   const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
-  const [lastCreatedEdgeId, setLastCreatedEdgeId] = useState<string | null>(null);
   const [pendingMapClick, setPendingMapClick] = useState<"none" | "add_node">("none");
 
   const [appliedCaps, setAppliedCaps] = useState<{ nodes: number; edges: number } | null>(null);
@@ -63,7 +74,7 @@ export default function AdminGraphMapPage() {
     edgesTotal: number;
   } | null>(null);
 
-  const fetchGraph = useCallback(async () => {
+  const fetchGraph = useCallback(async (box: BBoxStrings) => {
     setLoading(true);
     setDrawing(false);
     setDrawProgress(null);
@@ -71,10 +82,10 @@ export default function AdminGraphMapPage() {
     setAppliedCaps(null);
     try {
       const res = await spatialAPI.getGraphContext({
-        min_lat: parseFloat(minLat),
-        min_lng: parseFloat(minLng),
-        max_lat: parseFloat(maxLat),
-        max_lng: parseFloat(maxLng),
+        min_lat: parseFloat(box.minLat),
+        min_lng: parseFloat(box.minLng),
+        max_lat: parseFloat(box.maxLat),
+        max_lng: parseFloat(box.maxLng),
       });
       setData(res.data);
     } catch (e: unknown) {
@@ -86,13 +97,13 @@ export default function AdminGraphMapPage() {
     } finally {
       setLoading(false);
     }
-  }, [minLat, minLng, maxLat, maxLng]);
+  }, []);
 
   const bboxSpan = useMemo(() => {
-    const a = Math.abs(parseFloat(maxLat) - parseFloat(minLat));
-    const b = Math.abs(parseFloat(maxLng) - parseFloat(minLng));
+    const a = Math.abs(parseFloat(bbox.maxLat) - parseFloat(bbox.minLat));
+    const b = Math.abs(parseFloat(bbox.maxLng) - parseFloat(bbox.minLng));
     return { latSpan: isFinite(a) ? a : 0, lngSpan: isFinite(b) ? b : 0 };
-  }, [minLat, minLng, maxLat, maxLng]);
+  }, [bbox]);
 
   // 좁은 범위에서는 “전부 표시”를 기본값처럼 동작시키기 위해 cap을 자동 해제한다.
   // 넓은 범위에서는 cap을 사용자가 직접 설정하도록 유지(기본 0이더라도 응답 자체가 크면 위험)
@@ -110,6 +121,16 @@ export default function AdminGraphMapPage() {
     for (const n of data.nodes) m.set(n.id, { lat: n.lat, lng: n.lng, type: n.type });
     return m;
   }, [data]);
+
+  /** 현재 조회된 그래프 데이터 기준, 선택된 두 노드 사이 엣지(양방향) */
+  const edgesBetweenSelection = useMemo(() => {
+    if (!data || selectedNodes.length !== 2) return [];
+    const [a, b] = selectedNodes;
+    return data.edges.filter(
+      (e) =>
+        (e.from_id === a && e.to_id === b) || (e.from_id === b && e.to_id === a)
+    );
+  }, [data, selectedNodes]);
 
   // 대량 노드에서도 “선택”이 되도록, 마커 클릭 대신 “지도 클릭 → 최근접 노드 선택”을 사용한다.
   // 간단한 그리드 인덱스(버킷)로 최근접 후보를 줄인다.
@@ -190,8 +211,17 @@ export default function AdminGraphMapPage() {
     edgeLayerRef.current = L.layerGroup().addTo(map);
     overlayLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+    setMapReady(true);
+
+    const onResize = () => {
+      map.invalidateSize();
+    };
+    window.addEventListener("resize", onResize);
+    queueMicrotask(onResize);
 
     return () => {
+      window.removeEventListener("resize", onResize);
+      setMapReady(false);
       map.remove();
       mapRef.current = null;
       nodeLayerRef.current = null;
@@ -200,14 +230,19 @@ export default function AdminGraphMapPage() {
     };
   }, []);
 
-  // 편집 모드에서 지도 클릭으로 최근접 노드를 선택한다.
+  // 지도에서 중심 찍기 / 편집 모드 노드 선택 (노드 추가 1회 클릭은 별도 핸들러)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (!editMode) return;
     if (pendingMapClick !== "none") return;
 
     const onClick = (ev: L.LeafletMouseEvent) => {
+      if (pickCenterOnMap) {
+        regionQueryRef.current?.applyCenterFromMap(ev.latlng.lat, ev.latlng.lng);
+        setPickCenterOnMap(false);
+        return;
+      }
+      if (!editMode) return;
       const id = findNearestNodeId(ev.latlng.lat, ev.latlng.lng);
       if (!id) return;
       setSelectedNodes((prev) => {
@@ -220,7 +255,19 @@ export default function AdminGraphMapPage() {
     return () => {
       map.off("click", onClick);
     };
-  }, [editMode, pendingMapClick, findNearestNodeId]);
+  }, [editMode, pendingMapClick, findNearestNodeId, pickCenterOnMap]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const el = map.getContainer();
+    if (!pickCenterOnMap) return;
+    const prev = el.style.cursor;
+    el.style.cursor = "crosshair";
+    return () => {
+      el.style.cursor = prev;
+    };
+  }, [pickCenterOnMap]);
 
   useEffect(() => {
     if (!data || !mapRef.current) return;
@@ -394,8 +441,8 @@ export default function AdminGraphMapPage() {
   }, [editMode, selectedNodes, nodeById]);
 
   useEffect(() => {
-    // 최초 로드
-    void fetchGraph();
+    void fetchGraph(DEFAULT_BBOX);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 최초 1회만 기본 BBox로 로드
   }, []);
 
   return (
@@ -405,8 +452,9 @@ export default function AdminGraphMapPage() {
           반영된 그래프 미리보기
         </h1>
         <p className="text-white/40 text-xs mt-1 max-w-2xl leading-relaxed">
-          BBox 안의 활성 노드/엣지를 불러와 지도에 표시합니다. 응답이 커질 수 있으니
-          박스를 작게 설정하고, 노드/엣지 렌더링 캡을 사용하세요.
+          <strong className="text-white/55">지도에서 중심 찍기</strong>로 클릭 한 번에 중심 위·경도를 넣거나, 반경으로 조회하세요. 지도를 움직인 뒤{" "}
+          <strong className="text-white/55">지도에 보이는 영역으로 조회</strong>도 가능합니다.
+          응답이 커질 수 있으니 반경을 작게 하고, 노드/엣지 렌더링 캡을 사용하세요.
         </p>
       </div>
 
@@ -416,42 +464,37 @@ export default function AdminGraphMapPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3 items-end">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Field label="min_lat" value={minLat} onChange={setMinLat} />
-          <Field label="min_lng" value={minLng} onChange={setMinLng} />
-          <Field label="max_lat" value={maxLat} onChange={setMaxLat} />
-          <Field label="max_lng" value={maxLng} onChange={setMaxLng} />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 w-full md:w-auto">
-          <div className="w-36">
-            <Label className="text-[10px] text-white/40">node cap (0=전체)</Label>
-            <Input
-              value={nodeCap}
-              onChange={(e) => setNodeCap(parseInt(e.target.value, 10) || 0)}
-              className="h-9 text-xs bg-white/5 border-white/10 font-mono"
-            />
+      <RegionQueryControls
+        ref={regionQueryRef}
+        bbox={bbox}
+        setBbox={setBbox}
+        onFetch={(b) => void fetchGraph(b)}
+        loading={loading}
+        mapRef={mapRef}
+        mapReady={mapReady}
+        pickCenterOnMap={pickCenterOnMap}
+        onPickCenterOnMapChange={setPickCenterOnMap}
+        trailing={
+          <div className="flex flex-wrap gap-2 items-end">
+            <div className="w-36">
+              <Label className="text-[10px] text-white/40">node cap (0=전체)</Label>
+              <Input
+                value={nodeCap}
+                onChange={(e) => setNodeCap(parseInt(e.target.value, 10) || 0)}
+                className="h-9 text-xs bg-white/5 border-white/10 font-mono"
+              />
+            </div>
+            <div className="w-36">
+              <Label className="text-[10px] text-white/40">edge cap (0=전체)</Label>
+              <Input
+                value={edgeCap}
+                onChange={(e) => setEdgeCap(parseInt(e.target.value, 10) || 0)}
+                className="h-9 text-xs bg-white/5 border-white/10 font-mono"
+              />
+            </div>
           </div>
-          <div className="w-36">
-            <Label className="text-[10px] text-white/40">edge cap (0=전체)</Label>
-            <Input
-              value={edgeCap}
-              onChange={(e) => setEdgeCap(parseInt(e.target.value, 10) || 0)}
-              className="h-9 text-xs bg-white/5 border-white/10 font-mono"
-            />
-          </div>
-        </div>
-
-        <Button
-          type="button"
-          onClick={() => void fetchGraph()}
-          disabled={loading}
-          className="h-9"
-        >
-          {loading ? "불러오는 중…" : "이 범위로 조회"}
-        </Button>
-      </div>
+        }
+      />
 
       <div className="flex flex-wrap gap-4 text-xs text-white/60">
         <label className="flex items-center gap-2 cursor-pointer">
@@ -469,8 +512,8 @@ export default function AdminGraphMapPage() {
             onChange={(e) => {
               setEditMode(e.target.checked);
               setSelectedNodes([]);
-              setLastCreatedEdgeId(null);
               setPendingMapClick("none");
+              setPickCenterOnMap(false);
               setEditInfo("");
             }}
           />
@@ -487,6 +530,7 @@ export default function AdminGraphMapPage() {
               const map = mapRef.current;
               if (!map) return;
               setEditInfo("지도에서 위치를 한 번 클릭하면 노드가 생성됩니다.");
+              setPickCenterOnMap(false);
               setPendingMapClick("add_node");
               const handler = async (ev: L.LeafletMouseEvent) => {
                 map.off("click", handler);
@@ -495,7 +539,7 @@ export default function AdminGraphMapPage() {
                 try {
                   await spatialAPI.createGraphNode({ lat, lng, type: "gateway" });
                   setEditInfo("노드 생성 완료. 새로고침 중…");
-                  await fetchGraph();
+                  await fetchGraph(bbox);
                 } catch (e: unknown) {
                   setEditInfo(
                     (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -517,9 +561,8 @@ export default function AdminGraphMapPage() {
               if (selectedNodes.length !== 2) return;
               try {
                 const res = await spatialAPI.createGraphEdge({ from_id: selectedNodes[0]!, to_id: selectedNodes[1]! });
-                setLastCreatedEdgeId(res.data.id);
                 setEditInfo(`엣지 생성 완료: ${res.data.id}`);
-                await fetchGraph();
+                await fetchGraph(bbox);
               } catch (e: unknown) {
                 setEditInfo(
                   (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -542,7 +585,7 @@ export default function AdminGraphMapPage() {
                 await spatialAPI.deleteGraphNode(id);
                 setSelectedNodes([]);
                 setEditInfo(`노드 삭제(비활성화) 완료: ${id}`);
-                await fetchGraph();
+                await fetchGraph(bbox);
               } catch (e: unknown) {
                 setEditInfo(
                   (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -557,14 +600,19 @@ export default function AdminGraphMapPage() {
           <Button
             type="button"
             className="h-8"
-            disabled={!lastCreatedEdgeId}
+            disabled={selectedNodes.length !== 2 || edgesBetweenSelection.length === 0}
             onClick={async () => {
-              if (!lastCreatedEdgeId) return;
+              if (edgesBetweenSelection.length === 0) return;
               try {
-                await spatialAPI.deleteGraphEdge(lastCreatedEdgeId);
-                setEditInfo(`엣지 삭제(비활성화) 완료: ${lastCreatedEdgeId}`);
-                setLastCreatedEdgeId(null);
-                await fetchGraph();
+                for (const e of edgesBetweenSelection) {
+                  await spatialAPI.deleteGraphEdge(e.id);
+                }
+                setEditInfo(
+                  edgesBetweenSelection.length === 1
+                    ? `선택 두 노드 사이 엣지 삭제: ${edgesBetweenSelection[0]!.id}`
+                    : `선택 두 노드 사이 엣지 ${edgesBetweenSelection.length}개 삭제`
+                );
+                await fetchGraph(bbox);
               } catch (e: unknown) {
                 setEditInfo(
                   (e as { response?: { data?: { error?: string } } })?.response?.data?.error ??
@@ -573,11 +621,21 @@ export default function AdminGraphMapPage() {
               }
             }}
           >
-            마지막 엣지 삭제
+            선택 두 노드 사이 엣지 삭제
           </Button>
 
-          <div className="text-white/40 text-[11px] ml-2">
-            선택된 노드: {selectedNodes.join(" , ") || "-"}
+          <div className="text-white/40 text-[11px] ml-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>선택된 노드: {selectedNodes.join(" , ") || "-"}</span>
+            {selectedNodes.length === 2 && edgesBetweenSelection.length === 0 && (
+              <span className="text-amber-400/85">
+                (이 조회로 받은 그래프에 두 노드 사이 엣지 없음 — 범위·새로고침 확인)
+              </span>
+            )}
+            {selectedNodes.length === 2 && edgesBetweenSelection.length > 0 && (
+              <span className="text-white/35">
+                사이 엣지 {edgesBetweenSelection.length}개
+              </span>
+            )}
           </div>
           {editInfo && <div className="text-white/50 text-[11px] w-full">{editInfo}</div>}
         </div>
@@ -602,30 +660,8 @@ export default function AdminGraphMapPage() {
 
       <div
         ref={mapDivRef}
-        className="w-full h-[min(60vh,600px)] rounded-xl border border-neutral-300/50 bg-[#ebebeb] overflow-hidden z-0"
+        className="w-full min-h-[240px] h-[min(60vh,600px)] max-md:h-[min(52dvh,520px)] rounded-xl border border-neutral-300/50 bg-[#ebebeb] overflow-hidden z-0"
       />
     </div>
   );
 }
-
-function Field({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div>
-      <Label className="text-[10px] text-white/40">{label}</Label>
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-9 text-xs bg-white/5 border-white/10 font-mono"
-      />
-    </div>
-  );
-}
-

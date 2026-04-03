@@ -44,6 +44,14 @@ declare global {
           target: object,
           eventName: string,
           listener: (e: { coord: { lat(): number; lng(): number } }) => void
+        ): unknown;
+        function removeListener(listener: unknown): void;
+      }
+      namespace Service {
+        const Status: { OK: number; ERROR: number };
+        function reverseGeocode(
+          options: { location: LatLng } | { coords: LatLng },
+          callback: (status: number, response: unknown) => void
         ): void;
       }
     }

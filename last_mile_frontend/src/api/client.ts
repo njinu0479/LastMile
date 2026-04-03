@@ -32,12 +32,22 @@ const processQueue = (error: unknown, token: string | null) => {
   failedQueue = [];
 };
 
+/** 이메일/비밀번호 등 자격 증명 요청의 401은 "토큰 만료"가 아니라 로그인 실패 → refresh/리다이렉트 금지 */
+function isCredentialAuthRequest(config: InternalAxiosRequestConfig): boolean {
+  const u = config.url ?? "";
+  return u.includes("/users/login") || u.includes("/users/signup");
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError) => {
     const original = error.config as InternalAxiosRequestConfig & {
       _retry?: boolean;
     };
+
+    if (error.response?.status === 401 && isCredentialAuthRequest(original)) {
+      return Promise.reject(error);
+    }
 
     if (error.response?.status === 401 && !original._retry) {
       if (isRefreshing) {

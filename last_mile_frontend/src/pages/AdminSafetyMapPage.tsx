@@ -4,9 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { spatialAPI } from "../api/client";
-import { Button } from "../components/ui/button";
+import {
+  RegionQueryControls,
+  type RegionQueryControlsHandle,
+} from "../components/admin/RegionQueryControls";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
+import type { BBoxStrings } from "../lib/adminMapRegion";
 
 type SafetyMapPayload = Awaited<
   ReturnType<typeof spatialAPI.getAdminSafetyMap>
@@ -31,18 +35,25 @@ function normalizeSafetyMapPayload(
   };
 }
 
+const DEFAULT_BBOX: BBoxStrings = {
+  minLat: "37.48",
+  minLng: "126.92",
+  maxLat: "37.58",
+  maxLng: "127.14",
+};
+
 export default function AdminSafetyMapPage() {
   const mapDivRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const regionQueryRef = useRef<RegionQueryControlsHandle | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [pickCenterOnMap, setPickCenterOnMap] = useState(false);
 
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<SafetyMapPayload | null>(null);
 
-  const [minLat, setMinLat] = useState("37.48");
-  const [minLng, setMinLng] = useState("126.92");
-  const [maxLat, setMaxLat] = useState("37.58");
-  const [maxLng, setMaxLng] = useState("127.14");
+  const [bbox, setBbox] = useState<BBoxStrings>(() => ({ ...DEFAULT_BBOX }));
   const [limit, setLimit] = useState("15000");
 
   const [showCctv, setShowCctv] = useState(true);
@@ -51,15 +62,15 @@ export default function AdminSafetyMapPage() {
   const [showSlopeSample, setShowSlopeSample] = useState(true);
   const [showLights, setShowLights] = useState(true);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (box: BBoxStrings) => {
     setLoading(true);
     setErr("");
     try {
       const { data: d } = await spatialAPI.getAdminSafetyMap({
-        min_lat: parseFloat(minLat),
-        min_lng: parseFloat(minLng),
-        max_lat: parseFloat(maxLat),
-        max_lng: parseFloat(maxLng),
+        min_lat: parseFloat(box.minLat),
+        min_lng: parseFloat(box.minLng),
+        max_lat: parseFloat(box.maxLat),
+        max_lng: parseFloat(box.maxLng),
         limit: parseInt(limit, 10) || 15000,
       });
       setData(normalizeSafetyMapPayload(d));
@@ -72,13 +83,33 @@ export default function AdminSafetyMapPage() {
     } finally {
       setLoading(false);
     }
-  }, [minLat, minLng, maxLat, maxLng, limit]);
+  }, [limit]);
 
   useEffect(() => {
-    void fetchData();
-    // 최초 마운트 시에만 기본 BBox로 조회
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 의도적
+    void fetchData(DEFAULT_BBOX);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 최초 1회만 기본 BBox로 조회
   }, []);
+
+  useEffect(() => {
+    if (!data) setPickCenterOnMap(false);
+  }, [data]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pickCenterOnMap) return;
+    const onClick = (e: L.LeafletMouseEvent) => {
+      regionQueryRef.current?.applyCenterFromMap(e.latlng.lat, e.latlng.lng);
+      setPickCenterOnMap(false);
+    };
+    map.on("click", onClick);
+    const el = map.getContainer();
+    const prev = el.style.cursor;
+    el.style.cursor = "crosshair";
+    return () => {
+      map.off("click", onClick);
+      el.style.cursor = prev;
+    };
+  }, [pickCenterOnMap, data]);
 
   useEffect(() => {
     if (!data || !mapDivRef.current) return;
@@ -104,6 +135,15 @@ export default function AdminSafetyMapPage() {
       [data.max_lat, data.max_lng]
     );
     map.fitBounds(bounds, { padding: [24, 24] });
+
+    mapRef.current = map;
+    setMapReady(true);
+
+    const onResize = () => {
+      map.invalidateSize();
+    };
+    window.addEventListener("resize", onResize);
+    queueMicrotask(onResize);
 
     if (showCctv) {
       const g = L.layerGroup();
@@ -195,8 +235,9 @@ export default function AdminSafetyMapPage() {
       g.addTo(map);
     }
 
-    mapRef.current = map;
     return () => {
+      window.removeEventListener("resize", onResize);
+      setMapReady(false);
       map.remove();
       mapRef.current = null;
     };
@@ -213,7 +254,9 @@ export default function AdminSafetyMapPage() {
           계단 구간, <code className="text-white/50">edges.slope_grade</code> 경사 구간,
           <code className="text-white/50"> security_lights</code> 가로등·보안등,
           <code className="text-white/50"> slope_samples</code> 점을 밝은 단색 베이스맵(OSM·CARTO
-          Light) 위에 표시합니다. 네이버 지도 API는 사용하지 않습니다.
+          Light) 위에 표시합니다. 네이버 지도 API는 사용하지 않습니다. 아래에서{" "}
+          <strong className="text-white/55">지도에서 중심 찍기</strong>·중심·반경·지도가 뜬 뒤{" "}
+          <strong className="text-white/55">지도에 보이는 영역으로 조회</strong>를 쓸 수 있습니다.
         </p>
         <p className="text-white/35 text-[11px] mt-2 max-w-2xl leading-relaxed">
           표시 건수는 <strong className="text-white/55">입력한 위·경도 박스 안</strong>에 있는 행이며,{" "}
@@ -243,30 +286,27 @@ export default function AdminSafetyMapPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3 items-end">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Field label="min_lat" value={minLat} onChange={setMinLat} />
-          <Field label="min_lng" value={minLng} onChange={setMinLng} />
-          <Field label="max_lat" value={maxLat} onChange={setMaxLat} />
-          <Field label="max_lng" value={maxLng} onChange={setMaxLng} />
-        </div>
-        <div className="w-28">
-          <Label className="text-[10px] text-white/40">limit (레이어별)</Label>
-          <Input
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-            className="h-9 text-xs bg-white/5 border-white/10"
-          />
-        </div>
-        <Button
-          type="button"
-          onClick={() => void fetchData()}
-          disabled={loading}
-          className="h-9"
-        >
-          {loading ? "불러오는 중…" : "이 범위로 조회"}
-        </Button>
-      </div>
+      <RegionQueryControls
+        ref={regionQueryRef}
+        bbox={bbox}
+        setBbox={setBbox}
+        onFetch={(b) => void fetchData(b)}
+        loading={loading}
+        mapRef={mapRef}
+        mapReady={mapReady}
+        pickCenterOnMap={pickCenterOnMap}
+        onPickCenterOnMapChange={setPickCenterOnMap}
+        trailing={
+          <div className="w-28">
+            <Label className="text-[10px] text-white/40">limit (레이어별)</Label>
+            <Input
+              value={limit}
+              onChange={(e) => setLimit(e.target.value)}
+              className="h-9 text-xs bg-white/5 border-white/10"
+            />
+          </div>
+        }
+      />
 
       {data && data.limit > 0 && (
         <p className="text-[11px] text-white/45">
@@ -329,7 +369,7 @@ export default function AdminSafetyMapPage() {
 
       <div
         ref={mapDivRef}
-        className="w-full h-[min(55vh,520px)] rounded-xl border border-neutral-300/50 bg-[#ebebeb] overflow-hidden z-0 [&_.leaflet-control-attribution]:bg-white/90 [&_.leaflet-control-attribution]:text-neutral-600 [&_.leaflet-control-attribution]:text-[10px]"
+        className="w-full min-h-[240px] h-[min(55vh,520px)] max-md:h-[min(52dvh,520px)] rounded-xl border border-neutral-300/50 bg-[#ebebeb] overflow-hidden z-0 [&_.leaflet-control-attribution]:bg-white/90 [&_.leaflet-control-attribution]:text-neutral-600 [&_.leaflet-control-attribution]:text-[10px]"
       />
 
       {data && (
@@ -388,27 +428,6 @@ export default function AdminSafetyMapPage() {
           />
         </div>
       )}
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div>
-      <Label className="text-[10px] text-white/40">{label}</Label>
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-9 text-xs bg-white/5 border-white/10 font-mono"
-      />
     </div>
   );
 }
