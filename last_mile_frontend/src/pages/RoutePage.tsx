@@ -516,8 +516,11 @@ useEffect(() => {
       if (!p) return fallback;
       const name = p.name?.trim() ?? "";
       if (!name) return fallback;
+      // 줄바꿈·연속 공백을 한 줄로 (마커 HTML에서 세로로 쌓이는 현상 방지)
+      const collapsed = name.replace(/\s+/g, " ").trim();
+      if (!collapsed) return fallback;
       // 너무 길면 잘라서 표시
-      return name.length > 18 ? `${name.slice(0, 18)}…` : name;
+      return collapsed.length > 18 ? `${collapsed.slice(0, 18)}…` : collapsed;
     };
 
     if (origin) {
@@ -527,15 +530,18 @@ useEffect(() => {
         position: new window.naver.maps.LatLng(origin.lat, origin.lng),
         icon: {
           content: `
-            <div style="display:flex;align-items:center;gap:6px;
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
                         padding:2px 8px;border-radius:999px;
                         background:rgba(10,15,30,0.75);
                         border:1px solid rgba(255,255,255,0.16);
                         box-shadow:0 6px 18px rgba(0,0,0,0.22);
-                        color:#ffffff;font-size:11px;letter-spacing:-0.02em;">
-              <span style="width:8px;height:8px;border-radius:50%;
+                        color:#ffffff;font-size:11px;letter-spacing:-0.02em;
+                        white-space:nowrap;max-width:min(280px,92vw);
+                        overflow:hidden;text-overflow:ellipsis;">
+              <span style="flex-shrink:0;width:8px;height:8px;border-radius:50%;
                            background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,0.22);"></span>
-              <span>${text}</span>
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+                           word-break:keep-all;">${text}</span>
             </div>
           `,
           anchor: new window.naver.maps.Point(20, 10),
@@ -550,15 +556,18 @@ useEffect(() => {
         position: new window.naver.maps.LatLng(destination.lat, destination.lng),
         icon: {
           content: `
-            <div style="display:flex;align-items:center;gap:6px;
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
                         padding:2px 8px;border-radius:999px;
                         background:rgba(10,15,30,0.75);
                         border:1px solid rgba(255,255,255,0.16);
                         box-shadow:0 6px 18px rgba(0,0,0,0.22);
-                        color:#ffffff;font-size:11px;letter-spacing:-0.02em;">
-              <span style="width:8px;height:8px;border-radius:50%;
+                        color:#ffffff;font-size:11px;letter-spacing:-0.02em;
+                        white-space:nowrap;max-width:min(280px,92vw);
+                        overflow:hidden;text-overflow:ellipsis;">
+              <span style="flex-shrink:0;width:8px;height:8px;border-radius:50%;
                            background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,0.22);"></span>
-              <span>${text}</span>
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+                           word-break:keep-all;">${text}</span>
             </div>
           `,
           anchor: new window.naver.maps.Point(20, 10),

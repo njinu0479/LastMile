@@ -10,7 +10,8 @@ services:
       - "${DB_PORT:-5433}:5432"
     volumes:
       - lastmile_pgdata:/var/lib/postgresql/data
-      - ./last_mile_backend/db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      # db/schema.sql 이 디렉터리로 잘못 생기면 파일 마운트가 실패합니다. 리포 루트의 SQL을 사용합니다.
+      - ./init_lastmile_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d lastmile"]
       interval: 3s
