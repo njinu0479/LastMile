@@ -20,7 +20,7 @@ docker compose up --build
 - Compose는 **같은 디렉터리의 `.env`**를 읽어 `docker-compose.yml` 안의 `${VAR}` 치환과 서비스 `environment`에 넘깁니다.
 - 백엔드 컨테이너의 `DATABASE_URL`은 compose 파일에서 `db` 호스트로 고정되어 있으며, 루트 `.env`의 `DATABASE_URL`은 **호스트에서 `go run` 할 때** 주로 씁니다.
 
-자주 바꾸는 값 예시는 `.env.example`을 참고하면 됩니다. (아래는 요약)
+자주 바꾸는 값은 `.env.example`을 참고하면 됩니다. (아래는 요약)
 
 ```bash
 POSTGRES_PASSWORD=postgres
@@ -71,7 +71,7 @@ CSV나 경사 JSON이 없으면 해당 단계는 **자동 SKIP** 되고, 나머�
 docker compose --profile manual run --rm seed
 ```
 
-환경 변수(선택): `SKIP_SONGPA=1`, `SKIP_SLOPE=1`, `OSM_FILE`, `SLOPE_JSON`(호스트 파일은 `./last-mile-backend` 볼륨 기준 경로).
+환경 변수(선택): `SKIP_SONGPA=1`, `SKIP_SLOPE=1`, `OSM_FILE`, `SLOPE_JSON` (호스트 파일은 `./last-mile-backend` 볼륨 기준 경로).
 
 ### 한 번에: 시드 + scripts 보강 (호스트에 Go·psql·python 직접 설치 시)
 
@@ -123,5 +123,5 @@ go run ./cmd/enrich_edges
 - `-skip-density` / `-skip-slope` 로 단계 생략 가능.
 
 ### 참고
-- 코드 수정이 컨테이너에 반영되지 않으면 `docker compose up --build`를 다시 실행하세요.
+- 코드 수정이 컨테이너에 반영되지 않으면 `docker compose up --build`로 다시 빌드하세요.
 

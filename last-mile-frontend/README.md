@@ -1,3 +1,48 @@
+## Last Mile — 프론트엔드
+
+Vite + React + TypeScript로 만든 웹 클라이언트입니다. 전체 실행은 루트 `README.md`, Docker Compose는 `README.docker.md`를 참고하세요.
+
+### 환경 변수
+
+- `VITE_*` 값은 **리포 루트** `.env`에 둡니다. (`vite.config.ts`에서 `envDir`을 루트로 지정)
+- 필수/선택 항목은 루트 `.env.example`에 정리되어 있습니다.
+
+### 개발
+
+```bash
+cd last-mile-frontend
+npm install
+npm run dev
+```
+
+### 스크립트
+
+- `npm run dev`: 개발 서버
+- `npm run build`: 타입체크 + 프로덕션 빌드
+- `npm run lint`: ESLint
+- `npm run format`: Prettier
+
+### 디렉터리/코드 위치
+
+- `src/api/client.ts`: API 클라이언트(토큰/리프레시 포함)
+- `src/auth/AuthContext.tsx`: 인증 컨텍스트
+- `src/pages/*`: 화면 단위 페이지
+- `src/components/*`: 공용 레이아웃/컴포넌트
+- `src/theme/*`: 테마 설정
+
+### 주요 페이지
+
+- `WelcomePage`: 로그인 후 첫 화면
+- `RoutePage`: 장소 검색 + 경로 요청 + 지도 렌더링
+- `GatewayPage`: 지름길 제보(유저) / 제보 처리(관리자)
+- `ProfilePage`: 프로필/선호도(가중치) 설정
+- `LoginPage`: 로그인/회원가입
+
+### 지도(네이버)
+
+- 네이버 지도 키는 `VITE_NAVER_MAP_CLIENT_ID`를 사용합니다.
+- 키가 없으면 지도 로드가 제한될 수 있으니 `.env` 설정을 먼저 확인하세요.
+
 # Last Mile — 프론트엔드
 
 Vite + React + TypeScript. 전체 개요·실행 방법은 **리포지토리 루트 `README.md`**, 도커는 **리포지토리 루트 `README.docker.md`** 를 봅니다.
