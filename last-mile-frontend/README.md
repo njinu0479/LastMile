@@ -88,48 +88,6 @@ Vite + React + TypeScript. 전체 개요·실행 방법은 **리포지토리 루
 - `npm run build` — 타입체크 + 프로덕션 빌드
 - `npm run lint` / `npm run format` — ESLint / Prettier
 
----
-
-## 디렉터리 트리
-
-last-mile-frontend
-├── eslint.config.js
-├── prettier.config.js
-├── index.html ✅
-├── node_modules
-├── package-lock.json
-├── package.json
-├── public
-├── README.md
-├── src
-│	├── api
-│	│   └── client.ts ✅
-│	├── App.css
-│	├── App.tsx ✅
-│	├── assets
-│	│   ├── hero.png
-│	│   ├── react.svg
-│	│   └── vite.svg
-│	├── components
-│	│   └── Layout.tsx ✅
-│	├── index.css
-│	├── main.tsx
-│	├── pages
-│	│   ├── GatewayPage.tsx ✅
-│	│   ├── LoginPage.tsx ✅
-│	│   ├── ProfilePage.tsx ✅
-│	│   ├── RoutePage.tsx ✅
-│	│   └── WelcomePage.tsx ✅
-│	├── types
-│	│   └── naver-maps.d.ts ✅
-│	└── vite-env.d.ts 
-├── tsconfig.app.json
-├── tsconfig.json
-├── tsconfig.node.json
-└── vite.config.ts 
-
----
-
 # index.html
 
 ## Role
