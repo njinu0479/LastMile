@@ -23,6 +23,43 @@ go run .
 
 - `scripts/fmt_and_vet.sh`: `gofmt`, `go vet`, (선택) `golangci-lint`
 
+### 디렉터리 트리 (핵심)
+
+문서에는 **핵심 구조만** 적어두고, `raw/`, `data/`, `var/` 같은 대용량/실험/산출물 폴더는 생략합니다.
+
+```text
+last-mile-backend/
+├── go.mod
+├── main.go
+├── cmd/
+├── core/
+│   ├── jwt.go
+│   └── middleware.go
+├── docs/
+│   ├── docs.go
+│   └── swagger.yaml
+├── etl/
+│   ├── collector.go
+│   ├── handler.go
+│   └── service.go
+├── navigation/
+│   ├── engine.go
+│   ├── engine_test.go
+│   ├── handler.go
+│   └── service.go
+├── spatial/
+│   ├── handler.go
+│   ├── repository.go
+│   └── service.go
+├── users/
+│   ├── handler.go
+│   ├── repository.go
+│   └── service.go
+└── scripts/
+    ├── fmt_and_vet.sh
+    └── sql/
+```
+
 ### 주요 디렉터리
 
 - `main.go`: 서버 엔트리/라우팅 설정

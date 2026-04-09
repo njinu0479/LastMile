@@ -22,13 +22,44 @@ npm run dev
 - `npm run lint`: ESLint
 - `npm run format`: Prettier
 
-### 디렉터리/코드 위치
+### 디렉터리 트리 (핵심)
 
-- `src/api/client.ts`: API 클라이언트(토큰/리프레시 포함)
-- `src/auth/AuthContext.tsx`: 인증 컨텍스트
-- `src/pages/*`: 화면 단위 페이지
-- `src/components/*`: 공용 레이아웃/컴포넌트
-- `src/theme/*`: 테마 설정
+문서에는 **핵심 구조만** 적어두고, `node_modules/`, `dist/` 같은 로컬/산출물 폴더는 생략합니다.
+
+```text
+last-mile-frontend/
+├── index.html
+├── package.json
+├── eslint.config.js
+├── prettier.config.js
+├── vite.config.ts
+├── public/
+└── src/
+    ├── api/
+    │   └── client.ts
+    ├── auth/
+    │   └── AuthContext.tsx
+    ├── components/
+    │   ├── Layout.tsx
+    │   ├── admin/
+    │   └── ui/
+    ├── lib/
+    ├── pages/
+    │   ├── GatewayPage.tsx
+    │   ├── LoginPage.tsx
+    │   ├── ProfilePage.tsx
+    │   ├── RoutePage.tsx
+    │   ├── WelcomePage.tsx
+    │   ├── AdminGatewaysPage.tsx
+    │   ├── AdminGraphMapPage.tsx
+    │   ├── AdminLogsPage.tsx
+    │   ├── AdminSafetyMapPage.tsx
+    │   └── AdminSystemPage.tsx
+    ├── theme/
+    │   └── ThemeProvider.tsx
+    └── types/
+        └── naver-maps.d.ts
+```
 
 ### 주요 페이지
 
