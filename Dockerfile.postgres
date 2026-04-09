@@ -1,0 +1,4 @@
+# 스키마를 이미지에 포함 — `docker compose build` 시 함께 빌드됩니다.
+# 최초 DB 볼륨 생성 시 /docker-entrypoint-initdb.d 가 자동 실행됩니다.
+FROM postgis/postgis:16-3.4
+COPY db/postgres_schema.sql /docker-entrypoint-initdb.d/01_schema.sql

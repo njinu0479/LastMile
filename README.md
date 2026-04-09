@@ -9,8 +9,8 @@
 | 도커로 전체 띄우기 | 아래 **빠른 시작** |
 | 환경 변수 목록(샘플) | 리포 루트 **`.env.example`** → 복사해 **`.env`** 생성 |
 | Compose 포트·시크릿·`$` 이스케이프 | **`README.docker.md`** |
-| 백엔드 구조·API 심화 | **`README_BE.md`** |
-| 프론트 파일별 설명 | **`README_FE.md`** |
+| 백엔드 구조·API 심화 | **`last-mile-backend/README.md`** |
+| 프론트 파일별 설명 | **`last-mile-frontend/README.md`** |
 
 ### 빠른 시작 (Docker Compose)
 
@@ -27,19 +27,19 @@
 ### 환경 변수 (통합)
 
 - **단일 소스**: 리포지토리 **루트**의 `.env` (Compose 치환 + 로컬 개발).
-- **Vite**: `last_mile_frontend/vite.config.ts`의 `envDir`이 루트를 가리키므로 `VITE_*`는 루트 `.env`에만 두면 됩니다.
-- **Go**: `last_mile_backend`에서 실행 시 루트 `.env`를 먼저 읽고, 같은 디렉터리의 `.env`로 덮어씁니다.
+- **Vite**: `last-mile-frontend/vite.config.ts`의 `envDir`이 루트를 가리키므로 `VITE_*`는 루트 `.env`에만 두면 됩니다.
+- **Go**: `last-mile-backend`에서 실행 시 루트 `.env`를 먼저 읽고, 같은 디렉터리의 `.env`로 덮어씁니다.
 - 백엔드/프론트 하위의 `.env.example`은 루트 템플릿을 가리키는 안내용입니다.
 
 ### 로컬 개발 (Compose 없이)
 
-- 백엔드: `cd last_mile_backend` 후 `go run .` — DB는 `.env`의 `DATABASE_URL`(보통 `localhost:5433`)에 맞출 것.
-- 프론트: `cd last_mile_frontend` 후 `npm run dev` — `VITE_API_URL`을 백엔드 주소에 맞출 것.
+- 백엔드: `cd last-mile-backend` 후 `go run .` — DB는 `.env`의 `DATABASE_URL`(보통 `localhost:5433`)에 맞출 것.
+- 프론트: `cd last-mile-frontend` 후 `npm run dev` — `VITE_API_URL`을 백엔드 주소에 맞출 것.
 
 ### 개발·코드 스타일
 
-- 프론트: `cd last_mile_frontend` → `npm run lint` / `npm run format` (`format:check`는 CI용).
-- 백엔드: `last_mile_backend/scripts/fmt_and_vet.sh` — `golangci-lint`는 선택 설치 (`.golangci.yml`).
+- 프론트: `cd last-mile-frontend` → `npm run lint` / `npm run format` (`format:check`는 CI용).
+- 백엔드: `last-mile-backend/scripts/fmt_and_vet.sh` — `golangci-lint`는 선택 설치 (`.golangci.yml`).
 
 ---
 
@@ -93,7 +93,7 @@
 
 ### 2. Architecture
 ```
-last_mile_backend/
+last-mile-backend/
 ├── main.go                 # [공통] 앱 실행 (Python의 main.py)
 ├── go.mod                  # 의존성 관리 (Python의 requirements.txt)
 │

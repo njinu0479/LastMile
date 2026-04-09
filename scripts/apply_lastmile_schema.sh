@@ -6,4 +6,4 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 docker compose exec -T db psql -U postgres -d lastmile -v ON_ERROR_STOP=1 \
   -f /docker-entrypoint-initdb.d/01_schema.sql
-echo "OK: init_lastmile_schema.sql applied to database lastmile."
+echo "OK: db/postgres_schema.sql applied to database lastmile."

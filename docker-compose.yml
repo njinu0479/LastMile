@@ -1,6 +1,9 @@
 services:
   db:
-    image: postgis/postgis:16-3.4
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    image: lastmile/postgis:16-3.4
     container_name: lastmile-db
     environment:
       POSTGRES_DB: lastmile
@@ -10,8 +13,6 @@ services:
       - "${DB_PORT:-5433}:5432"
     volumes:
       - lastmile_pgdata:/var/lib/postgresql/data
-      # db/schema.sql 이 디렉터리로 잘못 생기면 파일 마운트가 실패합니다. 리포 루트의 SQL을 사용합니다.
-      - ./init_lastmile_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d lastmile"]
       interval: 3s
@@ -20,7 +21,7 @@ services:
 
   backend:
     build:
-      context: ./last_mile_backend
+      context: ./last-mile-backend
       dockerfile: Dockerfile
     container_name: lastmile-backend
     depends_on:
@@ -32,6 +33,13 @@ services:
       NAVER_CLIENT_ID: ${NAVER_CLIENT_ID:-}
       NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET:-}
       ADMIN_SIGNUP_CODE: ${ADMIN_SIGNUP_CODE:-}
+      # 비우면 코드 기본값(로컬+lastmilefe). 쉼표로 여러 오리진: https://a.com,http://localhost:3000
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
+      DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-}
+      DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-}
+      DB_CONN_MAX_LIFETIME: ${DB_CONN_MAX_LIFETIME:-}
+      GRAPH_CONTEXT_MAX_NODES: ${GRAPH_CONTEXT_MAX_NODES:-}
+      GRAPH_CONTEXT_MAX_EDGES: ${GRAPH_CONTEXT_MAX_EDGES:-}
     ports:
       # 호스트 8080은 Jenkins 등과 충돌이 흔해 기본 8081
       - "${BACKEND_PORT:-8081}:8080"
@@ -39,7 +47,7 @@ services:
 
   seed:
     build:
-      context: ./last_mile_backend
+      context: ./last-mile-backend
       dockerfile: Dockerfile.seed
     container_name: lastmile-seed
     depends_on:
@@ -53,12 +61,12 @@ services:
       SLOPE_JSON: /app/scripts/slope_latlng_samples.json
       # 송파 CSV가 없으면 [2/3]은 자동 SKIP. 강제 생략: SKIP_SONGPA=1, SKIP_SLOPE=1
     volumes:
-      - ./last_mile_backend:/app:ro
+      - ./last-mile-backend:/app:ro
     profiles: ["manual"]
 
   frontend:
     build:
-      context: ./last_mile_frontend
+      context: ./last-mile-frontend
       dockerfile: Dockerfile
     container_name: lastmile-frontend
     depends_on:

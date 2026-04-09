@@ -71,7 +71,7 @@ CSV나 경사 JSON이 없으면 해당 단계는 **자동 SKIP** 되고, 나머�
 docker compose --profile manual run --rm seed
 ```
 
-환경 변수(선택): `SKIP_SONGPA=1`, `SKIP_SLOPE=1`, `OSM_FILE`, `SLOPE_JSON`(호스트 파일은 `./last_mile_backend` 볼륨 기준 경로).
+환경 변수(선택): `SKIP_SONGPA=1`, `SKIP_SLOPE=1`, `OSM_FILE`, `SLOPE_JSON`(호스트 파일은 `./last-mile-backend` 볼륨 기준 경로).
 
 ### 한 번에: 시드 + scripts 보강 (호스트에 Go·psql·python 직접 설치 시)
 
@@ -79,10 +79,10 @@ docker compose --profile manual run --rm seed
 
 - **계단(`has_stair`)**: 별도 CSV 없음. OSM `highway=steps`는 (1) 시드에서 반영됩니다.
 
-DB가 `localhost` 등으로 열려 있고, `last_mile_backend`에서 Go·psql·python3를 쓸 수 있을 때:
+DB가 `localhost` 등으로 열려 있고, `last-mile-backend`에서 Go·psql·python3를 쓸 수 있을 때:
 
 ```bash
-cd last_mile_backend
+cd last-mile-backend
 export DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmode=disable'
 ./scripts/run_seed_and_enrich.sh
 ```
@@ -93,7 +93,7 @@ export DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmod
 그래프는 이미 있고 **CCTV·보안등·경사만 다시** 넣을 때:
 
 ```bash
-cd last_mile_backend
+cd last-mile-backend
 export DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmode=disable'
 ./scripts/enrich_edges_from_scripts.sh
 ```
@@ -102,10 +102,10 @@ export DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmod
 
 ### 송파구 CCTV·가로등만 (선택)
 
-`last_mile_backend/raw/songpa/`의 `songpa_cctv*.csv`, `songpa_lights_*.csv` → `edges.light_density` / `cctv_density`. **호스트에 `psql`, `python3` 필요.**
+`last-mile-backend/raw/songpa/`의 `songpa_cctv*.csv`, `songpa_lights_*.csv` → `edges.light_density` / `cctv_density`. **호스트에 `psql`, `python3` 필요.**
 
 ```bash
-cd last_mile_backend
+cd last-mile-backend
 DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmode=disable' ./scripts/import_songpa_safety.sh
 ```
 
@@ -113,7 +113,7 @@ DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmode=disab
 
 ### 간선 속성만 다시 계산 (psql 없이)
 
-`cctv_points` / `security_lights` / `slope_samples`는 그대로 두고 **간선 밀도·경사만** 다시 돌리려면 (`last_mile_backend`에서):
+`cctv_points` / `security_lights` / `slope_samples`는 그대로 두고 **간선 밀도·경사만** 다시 돌리려면 (`last-mile-backend`에서):
 
 ```bash
 export DATABASE_URL='postgres://postgres:postgres@localhost:5433/lastmile?sslmode=disable'
